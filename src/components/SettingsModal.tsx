@@ -1,14 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CloudCheck,
   CloudOff,
+  Download,
+  Folder,
+  FolderOpen,
+  FolderPlus,
   HardDrive,
   RefreshCw,
+  Upload,
   WifiOff,
   X,
 } from 'lucide-react';
 import { formatTimeFR, type DriveConfig } from '../lib/luna';
+import type { DriveFolderMeta } from '../lib/drive';
 
 interface SettingsModalProps {
   open: boolean;
@@ -17,11 +24,20 @@ interface SettingsModalProps {
   isConnected: boolean;
   isOnline: boolean;
   isSyncing: boolean;
+  folders: DriveFolderMeta[];
+  isLoadingFolders: boolean;
+  isCreatingFolder: boolean;
   onClose: () => void;
   onToggleTheme: () => void;
   onUpdateDrive: (patch: Partial<DriveConfig>) => void;
   onConnectToggle: () => void;
   onSyncNow: () => void;
+  onLoadFolders: () => void;
+  onSelectFolder: (folder: DriveFolderMeta) => void;
+  onCreateFolder: (name: string) => Promise<void>;
+  onOpenPicker: () => void;
+  onImportMd: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onExportMd: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -31,24 +47,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isConnected,
   isOnline,
   isSyncing,
+  folders,
+  isLoadingFolders,
+  isCreatingFolder,
   onClose,
   onToggleTheme,
   onUpdateDrive,
   onConnectToggle,
   onSyncNow,
+  onLoadFolders,
+  onSelectFolder,
+  onCreateFolder,
+  onOpenPicker,
+  onImportMd,
+  onExportMd,
 }) => {
+  const [showFolderChooser, setShowFolderChooser] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+
   if (!open) return null;
+
+  const activeFolderLabel = drive.folderName || 'LunaMD';
 
   let statusIcon = <CloudOff className="w-4 h-4 text-slate-500 dark:text-slate-400" />;
   let statusLabel = 'Non connecté';
   let statusDetail = drive.lastSyncAt
     ? `Déconnecté (dernière synchro : ${formatTimeFR(drive.lastSyncAt)}). Vos notes restent enregistrées sur cet appareil.`
-    : 'Connectez votre compte Google pour sauvegarder automatiquement vos notes dans un dossier LunaMD sur Google Drive.';
+    : 'Connectez votre compte Google pour sauvegarder et synchroniser vos notes dans le dossier de votre choix.';
 
   if (isSyncing) {
     statusIcon = <RefreshCw className="w-4 h-4 text-emerald-500 animate-spin" />;
     statusLabel = 'Synchro en cours…';
-    statusDetail = 'Synchronisation avec votre dossier Google Drive « LunaMD »…';
+    statusDetail = `Synchronisation avec « ${activeFolderLabel} »…`;
   } else if (!isOnline) {
     statusIcon = <WifiOff className="w-4 h-4 text-amber-500" />;
     statusLabel = 'Hors ligne';
@@ -61,11 +91,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     statusIcon = <CloudCheck className="w-4 h-4 text-emerald-500" />;
     statusLabel = 'Connecté';
     if (drive.lastSyncAt) {
-      statusDetail = `Dernière synchronisation réussie à ${formatTimeFR(drive.lastSyncAt)}${drive.lastSyncMessage ? ` · ${drive.lastSyncMessage}` : ''}`;
+      statusDetail = `Dernière synchro à ${formatTimeFR(drive.lastSyncAt)}${drive.lastSyncMessage ? ` · ${drive.lastSyncMessage}` : ''}`;
     } else {
-      statusDetail = 'Connecté à votre dossier Google Drive « LunaMD ».';
+      statusDetail = `Connecté au dossier « ${activeFolderLabel} ».`;
     }
   }
+
+  const handleToggleChooser = () => {
+    const next = !showFolderChooser;
+    setShowFolderChooser(next);
+    if (next && isConnected) {
+      onLoadFolders();
+    }
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newFolderName.trim();
+    if (!trimmed) return;
+    await onCreateFolder(trimmed);
+    setNewFolderName('');
+  };
 
   return (
     <div
@@ -122,7 +168,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
 
-          {/* Google Drive (1 clic) */}
+          {/* Google Drive */}
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display font-bold text-sm tracking-tight flex items-center gap-2">
@@ -138,6 +184,113 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               {statusDetail}
             </div>
+
+            {/* Sélection du dossier Google Drive */}
+            {isConnected && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Folder className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                        Dossier synchronisé
+                      </p>
+                      <p className="text-xs font-semibold truncate">{activeFolderLabel}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleChooser}
+                    className="glass-chip-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition whitespace-nowrap flex-shrink-0"
+                  >
+                    {showFolderChooser ? 'Fermer' : 'Choisir'}
+                  </button>
+                </div>
+
+                {showFolderChooser && (
+                  <div className="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.10] space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={onOpenPicker}
+                      disabled={!isOnline}
+                      className="w-full glass-chip-btn py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap disabled:opacity-50"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Parcourir Google Drive</span>
+                    </button>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
+                        <span>Dossiers accessibles</span>
+                        <button
+                          type="button"
+                          onClick={onLoadFolders}
+                          disabled={isLoadingFolders}
+                          className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white transition"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isLoadingFolders ? 'animate-spin' : ''}`} />
+                          <span>Actualiser</span>
+                        </button>
+                      </div>
+                      <div className="max-h-36 overflow-y-auto space-y-1">
+                        {isLoadingFolders ? (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 py-2 text-center">
+                            Chargement…
+                          </p>
+                        ) : folders.length === 0 ? (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 py-2 text-center">
+                            Aucun dossier trouvé. Créez-en un ou parcourez Drive.
+                          </p>
+                        ) : (
+                          folders.map((folder) => {
+                            const selected = folder.id === drive.folderId;
+                            return (
+                              <button
+                                key={folder.id}
+                                type="button"
+                                onClick={() => {
+                                  onSelectFolder(folder);
+                                  setShowFolderChooser(false);
+                                }}
+                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition ${
+                                  selected
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                                    : 'hover:bg-black/5 dark:hover:bg-white/10'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <Folder className="w-3.5 h-3.5 flex-shrink-0 opacity-80" />
+                                  <span className="truncate">{folder.name}</span>
+                                </span>
+                                {selected && <Check className="w-3.5 h-3.5 flex-shrink-0" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleCreateSubmit} className="flex gap-1.5 pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                      <input
+                        type="text"
+                        value={newFolderName}
+                        onChange={(e) => setNewFolderName(e.target.value)}
+                        placeholder="Nouveau dossier..."
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-emerald-500 outline-none transition"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isCreatingFolder || !newFolderName.trim()}
+                        className="glass-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0 disabled:opacity-50"
+                      >
+                        <FolderPlus className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>{isCreatingFolder ? '…' : 'Créer'}</span>
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-col gap-2.5">
               <button
@@ -190,6 +343,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     drive.autoSync ? 'translate-x-[18px]' : 'translate-x-0'
                   }`}
                 />
+              </button>
+            </div>
+          </section>
+
+          {/* Fichiers locaux (.md) */}
+          <section className="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2.5">
+            <h3 className="font-display font-bold text-sm tracking-tight">
+              Fichiers locaux (.md)
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Importer .md</span>
+                <input
+                  type="file"
+                  accept=".md,.txt,.markdown"
+                  multiple
+                  onChange={onImportMd}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={onExportMd}
+                className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Exporter .md</span>
               </button>
             </div>
           </section>

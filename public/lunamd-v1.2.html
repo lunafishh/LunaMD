@@ -19,6 +19,8 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <!-- Google Identity Services (OAuth 2.0 client-side) -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <!-- Google API (Google Drive Folder Picker) -->
+    <script src="https://apis.google.com/js/api.js" async defer></script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -498,27 +500,12 @@
         <!-- Liste des notes catégorisée par année -->
         <div id="notes-list" class="flex-1 overflow-y-auto px-2.5 py-1 space-y-3"></div>
 
-        <!-- Import / Export .md + Paramètres -->
-        <div class="p-3 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2">
-            <div class="grid grid-cols-2 gap-2">
-                <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-semibold cursor-pointer active:scale-[0.98] transition whitespace-nowrap">
-                    <i class="ph-bold ph-upload-simple text-zen-accent"></i>
-                    <span>Importer .md</span>
-                    <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
-                </label>
-                <button onclick="exportCurrentMd()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap">
-                    <i class="ph-bold ph-export text-zen-accent"></i>
-                    <span>Exporter .md</span>
-                </button>
-            </div>
-            <button onclick="openSettingsModal(); closeDrawer();" title="Paramètres et Google Drive (Cmd+,)" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition">
-                <span class="flex items-center gap-2 whitespace-nowrap">
-                    <i class="ph ph-gear text-sm"></i>
-                    <span>Paramètres</span>
-                </span>
-                <span id="sidebar-sync-indicator" class="inline-flex items-center gap-1 text-[11px] truncate">
-                    <i id="sidebar-sync-icon" class="ph ph-cloud text-xs"></i>
-                    <span id="sidebar-sync-label">Local</span>
+        <!-- Pied de barre latérale minimal : icône Paramètres & icône statut synchro -->
+        <div class="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
+            <button id="sidebar-settings-btn" onclick="openSettingsModal(); closeDrawer();" title="Paramètres · Local (Cmd+,)" aria-label="Paramètres (Local)" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition">
+                <i class="ph ph-gear text-base"></i>
+                <span class="inline-flex items-center justify-center">
+                    <i id="sidebar-sync-icon" class="ph ph-cloud text-base"></i>
                 </span>
             </button>
         </div>
@@ -626,7 +613,49 @@
 
                     <!-- Détail statut synchro -->
                     <div id="sync-status-box" class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed">
-                        <p id="sync-status-detail" class="text-zen-muted dark:text-zen-darkMuted">Connectez votre compte Google pour sauvegarder automatiquement vos notes dans un dossier LunaMD sur Google Drive.</p>
+                        <p id="sync-status-detail" class="text-zen-muted dark:text-zen-darkMuted">Connectez votre compte Google pour sauvegarder et synchroniser vos notes dans le dossier de votre choix.</p>
+                    </div>
+
+                    <!-- Sélection du dossier Google Drive -->
+                    <div id="drive-folder-section" class="hidden space-y-2">
+                        <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09]">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <i class="ph-bold ph-folder text-zen-accent text-base flex-shrink-0"></i>
+                                <div class="min-w-0">
+                                    <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-tight">Dossier synchronisé</p>
+                                    <p id="active-folder-label" class="text-xs font-semibold truncate">LunaMD</p>
+                                </div>
+                            </div>
+                            <button type="button" id="btn-toggle-folder-chooser" onclick="toggleFolderChooser()" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition whitespace-nowrap flex-shrink-0">
+                                Choisir
+                            </button>
+                        </div>
+
+                        <div id="folder-chooser-panel" class="hidden p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.10] space-y-2.5">
+                            <button type="button" id="btn-open-picker" onclick="openFolderPicker()" class="w-full glass-chip-btn py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap disabled:opacity-50">
+                                <i class="ph-bold ph-folder-open text-zen-accent text-sm"></i>
+                                <span>Parcourir Google Drive</span>
+                            </button>
+
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between text-[11px] text-zen-muted dark:text-zen-darkMuted px-0.5">
+                                    <span>Dossiers accessibles</span>
+                                    <button type="button" id="btn-refresh-folders" onclick="loadDriveFolders()" class="inline-flex items-center gap-1 hover:text-zen-text dark:hover:text-white transition">
+                                        <i id="refresh-folders-icon" class="ph-bold ph-arrows-clockwise text-xs"></i>
+                                        <span>Actualiser</span>
+                                    </button>
+                                </div>
+                                <div id="drive-folders-list" class="max-h-36 overflow-y-auto space-y-1"></div>
+                            </div>
+
+                            <form onsubmit="createCustomDriveFolder(event)" class="flex gap-1.5 pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                                <input type="text" id="new-folder-name-input" placeholder="Nouveau dossier..." class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                                <button type="submit" id="btn-create-folder" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0 disabled:opacity-50">
+                                    <i class="ph-bold ph-folder-plus text-zen-accent text-sm"></i>
+                                    <span id="btn-create-folder-label">Créer</span>
+                                </button>
+                            </form>
+                        </div>
                     </div>
 
                     <!-- Actions connexion & synchronisation -->
@@ -657,6 +686,22 @@
                         </button>
                     </div>
                 </section>
+
+                <!-- Section Fichiers locaux (.md) -->
+                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2.5">
+                    <h3 class="font-display font-bold text-sm tracking-tight">Fichiers locaux (.md)</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                            <i class="ph-bold ph-upload-simple text-zen-accent"></i>
+                            <span>Importer .md</span>
+                            <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
+                        </label>
+                        <button type="button" onclick="exportCurrentMd()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                            <i class="ph-bold ph-download-simple text-zen-accent"></i>
+                            <span>Exporter .md</span>
+                        </button>
+                    </div>
+                </section>
             </div>
         </div>
     </div>
@@ -667,6 +712,7 @@
     <script>
         const STORAGE_KEY = 'lunamd_v1_data';
         const GOOGLE_CLIENT_ID = '907873530674-60umvae2ii8nk3odibcvfhgoidqh000k.apps.googleusercontent.com';
+        const GOOGLE_APP_ID = '907873530674';
         const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
         const DRIVE_FOLDER_NAME = 'LunaMD';
         const AUTO_SYNC_DEBOUNCE_MS = 1500;
@@ -677,7 +723,7 @@
             drive: {
                 clientId: '',
                 folderId: '',
-                folderName: 'Notes quotidienne',
+                folderName: 'LunaMD',
                 scopeMode: 'drive.file',
                 autoSync: true,
                 lastSyncAt: null,
@@ -693,10 +739,13 @@
         let driveAccessToken = null;
         let driveTokenExpiresAt = 0;
         let tokenClient = null;
-        let tokenClientKey = '';
         let isSyncing = false;
         let autoSyncTimer = null;
         let pendingPushDates = new Set();
+        let driveFolders = [];
+        let isLoadingFolders = false;
+        let isCreatingFolder = false;
+        let showFolderChooser = false;
 
         // --- DATES ---
         function formatDateKey(d) {
@@ -1269,6 +1318,7 @@
         function updateSyncUI() {
             const connected = isTokenValid();
             const offline = !navigator.onLine;
+            const folderName = (state.drive.folderName || DRIVE_FOLDER_NAME).trim() || DRIVE_FOLDER_NAME;
             const authBtn = document.getElementById('btn-drive-auth');
             const authLabel = document.getElementById('btn-drive-auth-label');
             const syncBtn = document.getElementById('btn-sync-now');
@@ -1277,7 +1327,12 @@
             const modalText = document.getElementById('modal-sync-text');
             const detail = document.getElementById('sync-status-detail');
             const sbIcon = document.getElementById('sidebar-sync-icon');
-            const sbLabel = document.getElementById('sidebar-sync-label');
+            const sbBtn = document.getElementById('sidebar-settings-btn');
+            const folderSection = document.getElementById('drive-folder-section');
+            const activeFolderLabel = document.getElementById('active-folder-label');
+            const pickerBtn = document.getElementById('btn-open-picker');
+            const chooserPanel = document.getElementById('folder-chooser-panel');
+            const toggleChooserBtn = document.getElementById('btn-toggle-folder-chooser');
 
             authBtn.disabled = isSyncing;
             authLabel.textContent = connected ? 'Se déconnecter de Google' : 'Se connecter avec Google';
@@ -1286,12 +1341,25 @@
             syncBtn.disabled = isSyncing || offline || !connected;
             syncIcon.className = isSyncing ? 'ph-bold ph-arrows-clockwise text-sm animate-spin-slow' : 'ph-bold ph-arrows-clockwise text-sm';
 
+            if (folderSection) folderSection.classList.toggle('hidden', !connected);
+            if (activeFolderLabel) activeFolderLabel.textContent = folderName;
+            if (pickerBtn) pickerBtn.disabled = offline;
+            if (!connected) showFolderChooser = false;
+            if (chooserPanel) chooserPanel.classList.toggle('hidden', !showFolderChooser || !connected);
+            if (toggleChooserBtn) toggleChooserBtn.textContent = showFolderChooser ? 'Fermer' : 'Choisir';
+
+            const setSidebarTooltip = (label) => {
+                if (!sbBtn) return;
+                sbBtn.title = `Paramètres · ${label} (Cmd+,)`;
+                sbBtn.setAttribute('aria-label', `Paramètres (${label})`);
+            };
+
             if (isSyncing) {
                 modalIcon.className = 'ph-bold ph-arrows-clockwise text-sm text-zen-accent animate-spin-slow';
                 modalText.textContent = 'Synchro en cours…';
-                detail.textContent = 'Synchronisation avec votre dossier Google Drive « LunaMD »…';
-                sbIcon.className = 'ph-bold ph-arrows-clockwise text-xs text-zen-accent animate-spin-slow';
-                sbLabel.textContent = 'Synchro…';
+                detail.textContent = `Synchronisation avec « ${folderName} »…`;
+                sbIcon.className = 'ph-bold ph-arrows-clockwise text-base text-zen-accent animate-spin-slow';
+                setSidebarTooltip('Synchro…');
                 return;
             }
 
@@ -1299,8 +1367,8 @@
                 modalIcon.className = 'ph ph-wifi-slash text-sm text-amber-500';
                 modalText.textContent = 'Hors ligne';
                 detail.textContent = 'Connexion réseau absente. Vos notes continuent d’être sauvegardées en local.';
-                sbIcon.className = 'ph ph-wifi-slash text-xs text-amber-500';
-                sbLabel.textContent = 'Hors ligne';
+                sbIcon.className = 'ph ph-wifi-slash text-base text-amber-500';
+                setSidebarTooltip('Hors ligne');
                 return;
             }
 
@@ -1308,8 +1376,8 @@
                 modalIcon.className = 'ph-bold ph-warning-circle text-sm text-rose-500';
                 modalText.textContent = 'Erreur';
                 detail.textContent = `Erreur : ${state.drive.lastSyncMessage}`;
-                sbIcon.className = 'ph-bold ph-warning-circle text-xs text-rose-500';
-                sbLabel.textContent = 'Erreur';
+                sbIcon.className = 'ph-bold ph-warning-circle text-base text-rose-500';
+                setSidebarTooltip('Erreur');
                 return;
             }
 
@@ -1318,9 +1386,9 @@
                 modalText.textContent = 'Non connecté';
                 detail.textContent = state.drive.lastSyncAt
                     ? `Déconnecté (dernière synchro : ${formatTimeFR(state.drive.lastSyncAt)}). Vos notes restent enregistrées sur cet appareil.`
-                    : 'Connectez votre compte Google pour sauvegarder automatiquement vos notes dans un dossier LunaMD sur Google Drive.';
-                sbIcon.className = 'ph ph-cloud text-xs';
-                sbLabel.textContent = 'Local';
+                    : 'Connectez votre compte Google pour sauvegarder et synchroniser vos notes dans le dossier de votre choix.';
+                sbIcon.className = 'ph ph-cloud text-base';
+                setSidebarTooltip('Local');
                 return;
             }
 
@@ -1328,13 +1396,13 @@
             modalText.textContent = 'Connecté';
             if (state.drive.lastSyncAt) {
                 const t = formatTimeFR(state.drive.lastSyncAt);
-                detail.textContent = `Dernière synchronisation réussie à ${t}${state.drive.lastSyncMessage ? ` · ${state.drive.lastSyncMessage}` : ''}`;
-                sbIcon.className = 'ph-bold ph-cloud-check text-xs text-zen-accent';
-                sbLabel.textContent = t;
+                detail.textContent = `Dernière synchro à ${t}${state.drive.lastSyncMessage ? ` · ${state.drive.lastSyncMessage}` : ''}`;
+                sbIcon.className = 'ph-bold ph-cloud-check text-base text-zen-accent';
+                setSidebarTooltip(t);
             } else {
-                detail.textContent = 'Connecté à votre dossier Google Drive « LunaMD ».';
-                sbIcon.className = 'ph-bold ph-cloud-check text-xs text-zen-accent';
-                sbLabel.textContent = 'Prêt';
+                detail.textContent = `Connecté au dossier « ${folderName} ».`;
+                sbIcon.className = 'ph-bold ph-cloud-check text-base text-zen-accent';
+                setSidebarTooltip('Prêt');
             }
         }
 
@@ -1391,6 +1459,8 @@
             const tokenToRevoke = driveAccessToken;
             driveAccessToken = null;
             driveTokenExpiresAt = 0;
+            driveFolders = [];
+            showFolderChooser = false;
             clearTimeout(autoSyncTimer);
             pendingPushDates.clear();
 
@@ -1419,6 +1489,8 @@
             if (res.status === 401) {
                 driveAccessToken = null;
                 driveTokenExpiresAt = 0;
+                driveFolders = [];
+                showFolderChooser = false;
                 updateSyncUI();
                 throw Object.assign(new Error('Session expirée (401). Reconnectez-vous à Google Drive.'), { status: 401 });
             }
@@ -1427,7 +1499,8 @@
 
         async function ensureDriveFolder(forceRefresh = false) {
             if (state.drive.folderId && !forceRefresh) return state.drive.folderId;
-            const escaped = DRIVE_FOLDER_NAME.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const targetName = (state.drive.folderName || DRIVE_FOLDER_NAME).trim() || DRIVE_FOLDER_NAME;
+            const escaped = targetName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${escaped}' and trashed = false`;
             const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '1', orderBy: 'createdTime' });
             const findRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
@@ -1435,7 +1508,7 @@
                 const found = await findRes.json();
                 if (found.files && found.files.length > 0 && found.files[0].id) {
                     state.drive.folderId = found.files[0].id;
-                    state.drive.folderName = found.files[0].name || DRIVE_FOLDER_NAME;
+                    state.drive.folderName = found.files[0].name || targetName;
                     saveState();
                     return state.drive.folderId;
                 }
@@ -1443,7 +1516,7 @@
             const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
+                body: JSON.stringify({ name: targetName, mimeType: 'application/vnd.google-apps.folder' })
             });
             if (!createRes.ok) {
                 const errBody = await createRes.json().catch(() => ({}));
@@ -1451,9 +1524,205 @@
             }
             const folder = await createRes.json();
             state.drive.folderId = folder.id;
-            state.drive.folderName = folder.name || DRIVE_FOLDER_NAME;
+            state.drive.folderName = folder.name || targetName;
             saveState();
             return folder.id;
+        }
+
+        // --- CHOIX DU DOSSIER GOOGLE DRIVE & PICKER ---
+        function toggleFolderChooser() {
+            showFolderChooser = !showFolderChooser;
+            updateSyncUI();
+            if (showFolderChooser && isTokenValid()) {
+                loadDriveFolders();
+            } else {
+                renderDriveFolders();
+            }
+        }
+
+        function renderDriveFolders() {
+            const container = document.getElementById('drive-folders-list');
+            const refreshIcon = document.getElementById('refresh-folders-icon');
+            if (refreshIcon) {
+                refreshIcon.className = isLoadingFolders
+                    ? 'ph-bold ph-arrows-clockwise text-xs animate-spin-slow'
+                    : 'ph-bold ph-arrows-clockwise text-xs';
+            }
+            if (!container) return;
+            if (isLoadingFolders) {
+                container.innerHTML = `<p class="text-[11px] text-zen-muted dark:text-zen-darkMuted py-2 text-center">Chargement…</p>`;
+                return;
+            }
+            if (!driveFolders.length) {
+                container.innerHTML = `<p class="text-[11px] text-zen-muted dark:text-zen-darkMuted py-2 text-center">Aucun dossier trouvé. Créez-en un ou parcourez Drive.</p>`;
+                return;
+            }
+            container.innerHTML = driveFolders.map((folder, idx) => {
+                const selected = folder.id === state.drive.folderId;
+                return `
+                    <button type="button" onclick="selectDriveFolderByIndex(${idx})"
+                        class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition ${
+                            selected
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                            : 'hover:bg-black/5 dark:hover:bg-white/10'
+                        }">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <i class="ph ph-folder text-sm flex-shrink-0 opacity-80"></i>
+                            <span class="truncate">${escapeHtml(folder.name)}</span>
+                        </span>
+                        ${selected ? '<i class="ph-bold ph-check text-xs flex-shrink-0"></i>' : ''}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectDriveFolderByIndex(idx) {
+            const folder = driveFolders[idx];
+            if (folder) selectDriveFolder(folder);
+        }
+
+        async function loadDriveFolders() {
+            if (!isDriveReady()) return;
+            isLoadingFolders = true;
+            renderDriveFolders();
+            try {
+                const q = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+                const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '100', orderBy: 'name' });
+                const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+                if (!res.ok) {
+                    const errBody = await res.json().catch(() => ({}));
+                    throw new Error(errBody.error?.message || `Erreur liste dossiers (${res.status})`);
+                }
+                const data = await res.json();
+                driveFolders = Array.isArray(data.files) ? data.files : [];
+            } catch (err) {
+                showToast(err.message || 'Impossible de charger les dossiers');
+            } finally {
+                isLoadingFolders = false;
+                renderDriveFolders();
+            }
+        }
+
+        function selectDriveFolder(folder) {
+            if (!folder || !folder.id) return;
+            const changed = folder.id !== state.drive.folderId;
+            clearTimeout(autoSyncTimer);
+            pendingPushDates.clear();
+
+            if (changed) {
+                Object.keys(state.notes).forEach((key) => {
+                    const note = state.notes[key];
+                    state.notes[key] = { content: note.content, updatedAt: note.updatedAt };
+                });
+            }
+
+            state.drive.folderId = folder.id;
+            state.drive.folderName = folder.name || DRIVE_FOLDER_NAME;
+            state.drive.lastSyncStatus = 'connected';
+            state.drive.lastSyncMessage = '';
+            if (!driveFolders.some((f) => f.id === folder.id)) {
+                driveFolders.push({ id: folder.id, name: state.drive.folderName });
+                driveFolders.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+            }
+            showFolderChooser = false;
+            saveState();
+            updateSyncUI();
+            renderDriveFolders();
+            showToast(`Dossier « ${state.drive.folderName} » sélectionné`);
+            if (isDriveReady()) syncNow();
+        }
+
+        async function createCustomDriveFolder(event) {
+            event.preventDefault();
+            const input = document.getElementById('new-folder-name-input');
+            const btn = document.getElementById('btn-create-folder');
+            const lbl = document.getElementById('btn-create-folder-label');
+            const name = (input?.value || '').trim();
+            if (!name || isCreatingFolder) return;
+            if (!isDriveReady()) {
+                showToast('Connectez-vous avec Google');
+                return;
+            }
+            isCreatingFolder = true;
+            if (btn) btn.disabled = true;
+            if (lbl) lbl.textContent = '…';
+            try {
+                const res = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.folder' })
+                });
+                if (!res.ok) {
+                    const errBody = await res.json().catch(() => ({}));
+                    throw new Error(errBody.error?.message || `Erreur HTTP ${res.status}`);
+                }
+                const created = await res.json();
+                if (input) input.value = '';
+                selectDriveFolder(created);
+            } catch (err) {
+                setSyncStatus('error', err.message || 'Erreur création dossier');
+                showToast(err.message || 'Erreur création dossier');
+            } finally {
+                isCreatingFolder = false;
+                if (btn) btn.disabled = false;
+                if (lbl) lbl.textContent = 'Créer';
+            }
+        }
+
+        function openFolderPicker() {
+            if (!isDriveReady()) {
+                showToast('Connectez-vous avec Google');
+                return;
+            }
+            if (!window.gapi) {
+                const msg = 'Google Picker non disponible (vérifiez votre connexion).';
+                setSyncStatus('error', msg);
+                showToast(msg);
+                return;
+            }
+            const showPicker = () => {
+                const pickerApi = window.google?.picker;
+                if (!pickerApi) {
+                    const msg = 'Google Picker API indisponible.';
+                    setSyncStatus('error', msg);
+                    showToast(msg);
+                    return;
+                }
+                try {
+                    const view = new pickerApi.DocsView(pickerApi.ViewId.FOLDERS);
+                    view.setIncludeFolders(true);
+                    view.setSelectFolderEnabled(true);
+                    view.setMimeTypes('application/vnd.google-apps.folder');
+                    const picker = new pickerApi.PickerBuilder()
+                        .setTitle('Choisir un dossier Google Drive')
+                        .setOAuthToken(driveAccessToken)
+                        .setAppId(GOOGLE_APP_ID)
+                        .addView(view)
+                        .setCallback((data) => {
+                            if (data.action === pickerApi.Action.PICKED && data.docs && data.docs.length > 0) {
+                                selectDriveFolder({ id: data.docs[0].id, name: data.docs[0].name });
+                            }
+                        })
+                        .build();
+                    picker.setVisible(true);
+                } catch (e) {
+                    const msg = 'Impossible d’ouvrir le sélecteur Google Drive (activez Google Picker API).';
+                    setSyncStatus('error', msg);
+                    showToast(msg);
+                }
+            };
+            if (window.google?.picker) {
+                showPicker();
+            } else {
+                window.gapi.load('picker', {
+                    callback: showPicker,
+                    onerror: () => {
+                        const msg = 'Chargement de Google Picker échoué.';
+                        setSyncStatus('error', msg);
+                        showToast(msg);
+                    }
+                });
+            }
         }
 
         async function listDriveFilesInFolder(folderId) {

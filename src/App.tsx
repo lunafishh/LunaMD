@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Cloud,
   CloudCheck,
-  Download,
   List,
   Menu,
   Moon,
@@ -20,7 +19,6 @@ import {
   Share2,
   Sun,
   Tag,
-  Upload,
   WifiOff,
   X,
   AlertCircle,
@@ -46,12 +44,16 @@ import {
 import {
   DRIVE_FOLDER_NAME,
   GOOGLE_CLIENT_ID,
+  createDriveFolderApi,
   downloadDriveFile,
   findOrCreateDriveFolder,
+  listDriveFoldersApi,
   listDriveMarkdownFiles,
+  openDriveFolderPicker,
   requestGoogleToken,
   revokeGoogleToken,
   uploadNoteToDriveApi,
+  type DriveFolderMeta,
 } from './lib/drive';
 import { SettingsModal } from './components/SettingsModal';
 
@@ -98,6 +100,9 @@ export default function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [isSyncing, setIsSyncing] = useState(false);
+  const [folders, setFolders] = useState<DriveFolderMeta[]>([]);
+  const [isLoadingFolders, setIsLoadingFolders] = useState(false);
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -155,6 +160,7 @@ export default function App() {
   const handleUnauthorized = useCallback(() => {
     setDriveToken(null);
     setDriveTokenExpiresAt(0);
+    setFolders([]);
     tokenRef.current = null;
     tokenExpRef.current = 0;
   }, []);
@@ -163,13 +169,14 @@ export default function App() {
     async (token: string, forceRefresh = false): Promise<string> => {
       const existingId = stateRef.current.drive.folderId.trim();
       if (existingId && !forceRefresh) return existingId;
-      const folder = await findOrCreateDriveFolder(token, DRIVE_FOLDER_NAME, handleUnauthorized);
+      const targetName = stateRef.current.drive.folderName?.trim() || DRIVE_FOLDER_NAME;
+      const folder = await findOrCreateDriveFolder(token, targetName, handleUnauthorized);
       persistState((prev) => ({
         ...prev,
         drive: {
           ...prev.drive,
           folderId: folder.id,
-          folderName: folder.name || DRIVE_FOLDER_NAME,
+          folderName: folder.name || targetName,
         },
       }));
       return folder.id;
@@ -253,7 +260,7 @@ export default function App() {
   );
 
   const syncNow = useCallback(
-    async (explicitToken?: string) => {
+    async (explicitToken?: string, explicitFolderId?: string) => {
       const token = explicitToken || tokenRef.current;
       const exp = explicitToken ? Date.now() + 60_000 : tokenExpRef.current;
 
@@ -274,7 +281,7 @@ export default function App() {
       let pushed = 0;
 
       try {
-        let folderId = await ensureDriveFolderId(token);
+        let folderId = explicitFolderId || (await ensureDriveFolderId(token));
         let remoteFiles;
         try {
           remoteFiles = await listDriveMarkdownFiles(token, folderId, handleUnauthorized);
@@ -600,6 +607,113 @@ export default function App() {
     );
   };
 
+  const handleLoadFolders = useCallback(async () => {
+    const token = tokenRef.current;
+    if (!navigator.onLine || !token || Date.now() >= tokenExpRef.current) return;
+    setIsLoadingFolders(true);
+    try {
+      const list = await listDriveFoldersApi(token, handleUnauthorized);
+      setFolders(list);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Impossible de charger les dossiers';
+      showToast(message);
+    } finally {
+      setIsLoadingFolders(false);
+    }
+  }, [handleUnauthorized, showToast]);
+
+  const handleSelectFolder = useCallback(
+    (folder: DriveFolderMeta) => {
+      const prev = stateRef.current;
+      const changed = folder.id !== prev.drive.folderId;
+      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
+      pendingDatesRef.current.clear();
+
+      const nextNotes: Record<string, NoteRecord> = changed
+        ? Object.fromEntries(
+            Object.entries(prev.notes).map(([key, note]) => [
+              key,
+              { content: note.content, updatedAt: note.updatedAt },
+            ])
+          )
+        : prev.notes;
+
+      const nextState: LunaState = {
+        ...prev,
+        notes: nextNotes,
+        drive: {
+          ...prev.drive,
+          folderId: folder.id,
+          folderName: folder.name,
+          lastSyncStatus: 'connected',
+          lastSyncMessage: '',
+        },
+      };
+
+      stateRef.current = nextState;
+      persistState(() => nextState);
+      setFolders((curr) =>
+        curr.some((f) => f.id === folder.id)
+          ? curr
+          : [...curr, folder].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+      );
+      showToast(`Dossier « ${folder.name} » sélectionné`);
+      if (tokenRef.current && Date.now() < tokenExpRef.current && navigator.onLine) {
+        void syncNow(tokenRef.current, folder.id);
+      }
+    },
+    [persistState, showToast, syncNow]
+  );
+
+  const handleCreateFolder = useCallback(
+    async (name: string) => {
+      const token = tokenRef.current;
+      if (!navigator.onLine || !token || Date.now() >= tokenExpRef.current) {
+        showToast('Connectez-vous avec Google');
+        return;
+      }
+      setIsCreatingFolder(true);
+      try {
+        const created = await createDriveFolderApi(token, name, handleUnauthorized);
+        setFolders((curr) =>
+          curr.some((f) => f.id === created.id)
+            ? curr
+            : [...curr, created].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+        );
+        handleSelectFolder(created);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Erreur création dossier';
+        persistState((prev) => ({
+          ...prev,
+          drive: { ...prev.drive, lastSyncStatus: 'error', lastSyncMessage: message },
+        }));
+        showToast(message);
+      } finally {
+        setIsCreatingFolder(false);
+      }
+    },
+    [handleSelectFolder, handleUnauthorized, persistState, showToast]
+  );
+
+  const handleOpenPicker = useCallback(() => {
+    const token = tokenRef.current;
+    if (!navigator.onLine || !token || Date.now() >= tokenExpRef.current) {
+      showToast('Connectez-vous avec Google');
+      return;
+    }
+    openDriveFolderPicker(
+      token,
+      (folder) => handleSelectFolder(folder),
+      (msg) => {
+        persistState((prev) => ({
+          ...prev,
+          drive: { ...prev.drive, lastSyncStatus: 'error', lastSyncMessage: msg },
+        }));
+        showToast(msg);
+      }
+    );
+  }, [handleSelectFolder, persistState, showToast]);
+
   // Reading view content parsing & DOM enhancement
   const activeNoteContent = state.notes[activeDate]?.content || '';
   const { props: yamlProps, body: markdownBody } = useMemo(
@@ -677,20 +791,20 @@ export default function App() {
       .map((year) => ({ year, keys: grouped[year] }));
   }, [searchQuery, state.notes]);
 
-  // Compact sidebar sync label
-  let sbSyncIcon = <Cloud className="w-3.5 h-3.5" />;
+  // Compact sidebar sync icon & tooltip
+  let sbSyncIcon = <Cloud className="w-4 h-4" />;
   let sbSyncLabel = 'Local';
   if (isSyncing) {
-    sbSyncIcon = <RefreshCw className="w-3.5 h-3.5 text-emerald-500 animate-spin" />;
+    sbSyncIcon = <RefreshCw className="w-4 h-4 text-emerald-500 animate-spin" />;
     sbSyncLabel = 'Synchro…';
   } else if (!isOnline) {
-    sbSyncIcon = <WifiOff className="w-3.5 h-3.5 text-amber-500" />;
+    sbSyncIcon = <WifiOff className="w-4 h-4 text-amber-500" />;
     sbSyncLabel = 'Hors ligne';
   } else if (state.drive.lastSyncStatus === 'error' && state.drive.lastSyncMessage) {
-    sbSyncIcon = <AlertCircle className="w-3.5 h-3.5 text-rose-500" />;
+    sbSyncIcon = <AlertCircle className="w-4 h-4 text-rose-500" />;
     sbSyncLabel = 'Erreur';
   } else if (isTokenValid) {
-    sbSyncIcon = <CloudCheck className="w-3.5 h-3.5 text-emerald-500" />;
+    sbSyncIcon = <CloudCheck className="w-4 h-4 text-emerald-500" />;
     sbSyncLabel = state.drive.lastSyncAt ? formatTimeFR(state.drive.lastSyncAt) : 'Prêt';
   }
 
@@ -818,46 +932,20 @@ export default function App() {
           )}
         </div>
 
-        {/* Import / Export .md + Paramètres */}
-        <div className="p-3 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-semibold cursor-pointer active:scale-[0.98] transition whitespace-nowrap">
-              <Upload className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Importer .md</span>
-              <input
-                type="file"
-                accept=".md,.txt,.markdown"
-                multiple
-                onChange={handleImportMd}
-                className="hidden"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={exportCurrentMd}
-              className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Exporter .md</span>
-            </button>
-          </div>
+        {/* Pied de barre latérale minimal : icône Paramètres & icône statut synchro */}
+        <div className="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
           <button
             type="button"
             onClick={() => {
               setSettingsOpen(true);
               setDrawerOpen(false);
             }}
-            title="Paramètres et Google Drive (Cmd+,)"
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition"
+            title={`Paramètres · ${sbSyncLabel} (Cmd+,)`}
+            aria-label={`Paramètres (${sbSyncLabel})`}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition"
           >
-            <span className="flex items-center gap-2 whitespace-nowrap">
-              <Settings className="w-3.5 h-3.5" />
-              <span>Paramètres</span>
-            </span>
-            <span className="inline-flex items-center gap-1 text-[11px] truncate tabular-nums">
-              {sbSyncIcon}
-              <span>{sbSyncLabel}</span>
-            </span>
+            <Settings className="w-4 h-4" />
+            <span className="inline-flex items-center justify-center">{sbSyncIcon}</span>
           </button>
         </div>
       </aside>
@@ -1053,11 +1141,20 @@ export default function App() {
         isConnected={isTokenValid}
         isOnline={isOnline}
         isSyncing={isSyncing}
+        folders={folders}
+        isLoadingFolders={isLoadingFolders}
+        isCreatingFolder={isCreatingFolder}
         onClose={() => setSettingsOpen(false)}
         onToggleTheme={() => persistState((prev) => ({ ...prev, darkMode: !prev.darkMode }))}
         onUpdateDrive={handleUpdateDrive}
         onConnectToggle={handleConnectToggle}
         onSyncNow={() => void syncNow()}
+        onLoadFolders={() => void handleLoadFolders()}
+        onSelectFolder={handleSelectFolder}
+        onCreateFolder={handleCreateFolder}
+        onOpenPicker={handleOpenPicker}
+        onImportMd={handleImportMd}
+        onExportMd={exportCurrentMd}
       />
 
       {/* Toasts glassmorphiques */}

@@ -3,12 +3,19 @@ import type { DriveScopeMode, NoteRecord } from './luna';
 export const GOOGLE_CLIENT_ID =
   '907873530674-60umvae2ii8nk3odibcvfhgoidqh000k.apps.googleusercontent.com';
 
+export const GOOGLE_APP_ID = '907873530674';
+
 export const DRIVE_FOLDER_NAME = 'LunaMD';
 
 export const DRIVE_SCOPES: Record<DriveScopeMode, string> = {
   'drive.file': 'https://www.googleapis.com/auth/drive.file',
   drive: 'https://www.googleapis.com/auth/drive.file',
 };
+
+export interface DriveFolderMeta {
+  id: string;
+  name: string;
+}
 
 export interface DriveFileMeta {
   id: string;
@@ -38,12 +45,42 @@ interface GoogleOAuth2Api {
   revoke: (token: string, done?: () => void) => void;
 }
 
+interface PickerDoc {
+  id: string;
+  name: string;
+}
+
+interface PickerResponse {
+  action: string;
+  docs?: PickerDoc[];
+}
+
 declare global {
   interface Window {
     google?: {
       accounts?: {
         oauth2?: GoogleOAuth2Api;
       };
+      picker?: {
+        Action: { PICKED: string; CANCEL: string };
+        ViewId: { FOLDERS: string };
+        DocsView: new (viewId: string) => {
+          setIncludeFolders: (v: boolean) => unknown;
+          setSelectFolderEnabled: (v: boolean) => unknown;
+          setMimeTypes: (v: string) => unknown;
+        };
+        PickerBuilder: new () => {
+          addView: (view: unknown) => ReturnType<Window['google'] extends { picker?: { PickerBuilder: new () => infer B } } ? never : never> | unknown;
+          setOAuthToken: (token: string) => unknown;
+          setAppId: (appId: string) => unknown;
+          setTitle: (title: string) => unknown;
+          setCallback: (cb: (data: PickerResponse) => void) => unknown;
+          build: () => { setVisible: (v: boolean) => void };
+        };
+      };
+    };
+    gapi?: {
+      load: (name: string, options: { callback: () => void; onerror?: () => void }) => void;
     };
   }
 }
@@ -165,6 +202,89 @@ export async function findOrCreateDriveFolder(
   }
 
   return await createDriveFolderApi(token, targetName, onUnauthorized);
+}
+
+export async function listDriveFoldersApi(
+  token: string,
+  onUnauthorized?: () => void
+): Promise<DriveFolderMeta[]> {
+  const q = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+  const params = new URLSearchParams({
+    q,
+    fields: 'files(id, name)',
+    pageSize: '100',
+    orderBy: 'name',
+  });
+  const res = await driveFetch(
+    token,
+    `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+    {},
+    onUnauthorized
+  );
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody?.error?.message || `Erreur liste dossiers (${res.status})`);
+  }
+  const data = (await res.json()) as { files?: DriveFolderMeta[] };
+  return Array.isArray(data.files) ? data.files : [];
+}
+
+export function openDriveFolderPicker(
+  token: string,
+  onPick: (folder: DriveFolderMeta) => void,
+  onError: (message: string) => void
+): void {
+  if (!window.gapi) {
+    onError('Google Picker non disponible (vérifiez votre connexion).');
+    return;
+  }
+
+  const showPicker = () => {
+    const pickerApi = window.google?.picker;
+    if (!pickerApi) {
+      onError('Google Picker API indisponible.');
+      return;
+    }
+    try {
+      const view = new pickerApi.DocsView(pickerApi.ViewId.FOLDERS);
+      view.setIncludeFolders(true);
+      view.setSelectFolderEnabled(true);
+      view.setMimeTypes('application/vnd.google-apps.folder');
+
+      const builder = new pickerApi.PickerBuilder() as {
+        addView: (v: unknown) => typeof builder;
+        setOAuthToken: (t: string) => typeof builder;
+        setAppId: (id: string) => typeof builder;
+        setTitle: (title: string) => typeof builder;
+        setCallback: (cb: (data: PickerResponse) => void) => typeof builder;
+        build: () => { setVisible: (v: boolean) => void };
+      };
+
+      const picker = builder
+        .setTitle('Choisir un dossier Google Drive')
+        .setOAuthToken(token)
+        .setAppId(GOOGLE_APP_ID)
+        .addView(view)
+        .setCallback((data: PickerResponse) => {
+          if (data.action === pickerApi.Action.PICKED && data.docs && data.docs.length > 0) {
+            onPick({ id: data.docs[0].id, name: data.docs[0].name });
+          }
+        })
+        .build();
+      picker.setVisible(true);
+    } catch {
+      onError('Impossible d’ouvrir le sélecteur Google Drive (activez Google Picker API).');
+    }
+  };
+
+  if (window.google?.picker) {
+    showPicker();
+  } else {
+    window.gapi.load('picker', {
+      callback: showPicker,
+      onerror: () => onError('Chargement de Google Picker échoué.'),
+    });
+  }
 }
 
 export async function listDriveMarkdownFiles(
