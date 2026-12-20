@@ -15,6 +15,7 @@
     <meta property="og:description" content="Application de notes quotidiennes Markdown mobile-first avec glassmorphisme et synchronisation Google Drive." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -23,6 +24,38 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        function showBootError(msg) {
+          var root = document.getElementById('root');
+          if (!root || root.childNodes.length > 0) return;
+          root.innerHTML =
+            '<div style="min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:#0B0F17;color:#F1F5F9;font-family:system-ui,-apple-system,sans-serif">' +
+            '<div style="max-width:440px;width:100%;background:rgba(30,41,59,0.9);border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:20px">' +
+            '<h1 style="font-size:18px;font-weight:700;margin:0 0 8px">LunaMD : erreur de chargement</h1>' +
+            '<p style="font-size:13px;color:#94A3B8;margin:0 0 12px;line-height:1.5">Impossible de démarrer l’application. Vérifiez la source GitHub Pages (GitHub Actions) ou le détail ci-dessous :</p>' +
+            '<pre style="font-size:11px;background:rgba(0,0,0,0.35);padding:10px;border-radius:8px;overflow:auto;color:#FCA5A5;margin:0;white-space:pre-wrap;word-break:break-word"></pre>' +
+            '</div></div>';
+          var pre = root.querySelector('pre');
+          if (pre) pre.textContent = String(msg || 'Erreur inconnue');
+        }
+        window.addEventListener('error', function (e) {
+          var target = e.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            var src = target.src || target.href || '';
+            if (src && (src.indexOf('gsi/client') !== -1 || src.indexOf('apis.google.com') !== -1 || src.indexOf('fonts.google') !== -1)) {
+              return;
+            }
+            showBootError('Fichier introuvable : ' + (src || target.tagName));
+          } else if (e.message) {
+            showBootError(e.message);
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          showBootError(e.reason && (e.reason.message || String(e.reason)));
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

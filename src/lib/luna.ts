@@ -109,11 +109,47 @@ export function loadLunaState(): LunaState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<LunaState>;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return fallback;
+    }
+    const obj = parsed as Partial<LunaState>;
+    const cleanNotes: Record<string, NoteRecord> = {};
+    if (obj.notes && typeof obj.notes === 'object' && !Array.isArray(obj.notes)) {
+      for (const [k, v] of Object.entries(obj.notes)) {
+        if (v && typeof v === 'object') {
+          const rec = v as Partial<NoteRecord>;
+          cleanNotes[k] = {
+            content: typeof rec.content === 'string' ? rec.content : '',
+            updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
+            ...(typeof rec.driveFileId === 'string' ? { driveFileId: rec.driveFileId } : {}),
+            ...(typeof rec.lastSyncedAt === 'string' ? { lastSyncedAt: rec.lastSyncedAt } : {}),
+          };
+        }
+      }
+    }
+    const rawDrive =
+      obj.drive && typeof obj.drive === 'object' && !Array.isArray(obj.drive)
+        ? (obj.drive as Partial<DriveConfig>)
+        : {};
     return {
-      notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
-      darkMode: typeof parsed.darkMode === 'boolean' ? parsed.darkMode : prefersDark,
-      drive: { ...DEFAULT_DRIVE_CONFIG, ...(parsed.drive || {}) },
+      notes: cleanNotes,
+      darkMode: typeof obj.darkMode === 'boolean' ? obj.darkMode : prefersDark,
+      drive: {
+        ...DEFAULT_DRIVE_CONFIG,
+        ...rawDrive,
+        folderId: typeof rawDrive.folderId === 'string' ? rawDrive.folderId : '',
+        folderName:
+          typeof rawDrive.folderName === 'string' && rawDrive.folderName.trim()
+            ? rawDrive.folderName
+            : DEFAULT_DRIVE_CONFIG.folderName,
+        autoSync:
+          typeof rawDrive.autoSync === 'boolean'
+            ? rawDrive.autoSync
+            : DEFAULT_DRIVE_CONFIG.autoSync,
+        lastSyncMessage:
+          typeof rawDrive.lastSyncMessage === 'string' ? rawDrive.lastSyncMessage : '',
+      },
     };
   } catch {
     return fallback;
@@ -133,6 +169,7 @@ export function parseFrontmatter(md: string): {
   props: Record<string, string | string[]>;
   body: string;
 } {
+  if (typeof md !== 'string') return { props: {}, body: '' };
   const match = md.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) return { props: {}, body: md };
 
@@ -209,8 +246,22 @@ export function sanitizeMarkdownHtml(rawHtml: string): string {
 }
 
 export function renderMarkdownSafe(body: string): string {
-  const raw = marked.parse(body || '', { gfm: true, breaks: true, async: false });
-  return sanitizeMarkdownHtml(typeof raw === 'string' ? raw : '');
+  try {
+    const raw = marked.parse(typeof body === 'string' ? body : '', {
+      gfm: true,
+      breaks: true,
+      async: false,
+    });
+    return sanitizeMarkdownHtml(typeof raw === 'string' ? raw : '');
+  } catch (err) {
+    console.error('Markdown render error:', err);
+    const escaped = String(body || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\n/g, '<br>');
+    return escaped;
+  }
 }
 
 export function highlightInlineTags(rootEl: HTMLElement): void {
