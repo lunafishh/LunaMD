@@ -7,23 +7,39 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
-html,
-body,
-#root {
-  height: 100dvh;
+html {
+  background: #F3F6FA;
+  height: 100%;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+}
+
+html.dark {
+  background: #0B0F17;
 }
 
 body {
   font-family: var(--font-sans);
   color: #0F172A;
   background: #F3F6FA;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .dark body {
   color: #F1F5F9;
   background: #0B0F17;
+}
+
+#root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .safe-pt {
@@ -32,6 +48,29 @@ body {
 
 .safe-pb {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-px {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.safe-header-pad {
+  padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+  padding-bottom: 0.5rem;
+  padding-left: calc(0.75rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+}
+
+.safe-toolbar-pad {
+  padding-top: 0.5rem;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(0.625rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(0.625rem + env(safe-area-inset-right, 0px));
+}
+
+.safe-scroll-pb {
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Gradients ambiants fluides */

@@ -3,6 +3,7 @@ import {
   Bold,
   BookOpen,
   Calendar,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -19,7 +20,6 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_TEMPLATE_NAME,
-  buildBackupJson,
   buildNotesZipBlob,
   defaultTemplate,
   formatDateKey,
@@ -39,6 +39,7 @@ import {
   type NoteRecord,
 } from './lib/luna';
 import { SettingsModal, type BackupImportMode } from './components/SettingsModal';
+import { SidebarCalendar } from './components/SidebarCalendar';
 
 interface ToastItem {
   id: number;
@@ -71,6 +72,7 @@ export default function App() {
   const [isTemplateMode, setIsTemplateMode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'list' | 'calendar'>('calendar');
   const [searchQuery, setSearchQuery] = useState('');
   const [saveLabel, setSaveLabel] = useState('Sauvegardé');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -103,9 +105,13 @@ export default function App() {
     [showToast]
   );
 
-  // Sync theme class on <html>
+  // Sync theme class on <html> and browser status bar theme-color
   useEffect(() => {
     document.documentElement.classList.toggle('dark', state.darkMode);
+    const meta = document.getElementById('meta-theme-color');
+    if (meta) {
+      meta.setAttribute('content', state.darkMode ? '#0B0F17' : '#F3F6FA');
+    }
   }, [state.darkMode]);
 
   // Navigation
@@ -242,35 +248,7 @@ export default function App() {
     [activeDate, isTemplateMode, persistState]
   );
 
-  // Sauvegarde JSON (export / import)
-  const handleExportJson = useCallback(async () => {
-    const exportedAt = new Date().toISOString();
-    const json = buildBackupJson(stateRef.current);
-    const filename = `lunamd-backup-${getTodayKey()}.json`;
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const file = new File([blob], filename, { type: 'application/json' });
-
-    persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: filename });
-        showToast('Sauvegarde JSON exportée');
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-      }
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Sauvegarde JSON exportée');
-  }, [persistState, showToast]);
-
+  // Sauvegarde JSON (import)
   const handleImportJson = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>, mode: BackupImportMode) => {
       const file = e.target.files?.[0];
@@ -432,47 +410,16 @@ export default function App() {
     }
   };
 
-  const exportCurrentMd = async () => {
-    const filename = isTemplateMode
-      ? state.templateName || DEFAULT_TEMPLATE_NAME
-      : `${activeDate}.md`;
-    const content = isTemplateMode
-      ? state.template || ''
-      : state.notes[activeDate]?.content || '';
-    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
-    const file = new File([blob], filename, { type: 'text/markdown' });
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: filename });
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-      }
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(`${filename} exporté`);
-  };
-
   const handleExportAllZip = useCallback(async () => {
-    const { blob, count } = buildNotesZipBlob(stateRef.current);
-    if (count === 0) {
-      showToast('Aucune note à exporter');
-      return;
-    }
-    const filename = `lunamd-notes-${getTodayKey()}.zip`;
+    const { blob, count, exportedAt } = buildNotesZipBlob(stateRef.current);
+    persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
+    const filename = `lunamd-export-${getTodayKey()}.zip`;
     const file = new File([blob], filename, { type: 'application/zip' });
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: filename });
-        showToast(`${count} fichier(s) exporté(s) en .zip`);
+        showToast(`Export complet (.zip) — ${count} note(s)`);
         return;
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
@@ -485,8 +432,8 @@ export default function App() {
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`${count} fichier(s) exporté(s) en .zip`);
-  }, [showToast]);
+    showToast(`Export complet (.zip) — ${count} note(s)`);
+  }, [persistState, showToast]);
 
   // Template handlers
   const handleEditTemplate = useCallback(() => {
@@ -620,7 +567,7 @@ export default function App() {
   const propEntries = Object.entries(yamlProps);
 
   return (
-    <div className="h-[100dvh] flex overflow-hidden relative text-slate-900 dark:text-slate-100">
+    <div className="h-full w-full flex overflow-hidden relative text-slate-900 dark:text-slate-100">
       {/* Gradients ambiants fluides */}
       <div className="ambient-bg" aria-hidden="true">
         <div className="ambient-orb orb-1" />
@@ -683,63 +630,107 @@ export default function App() {
           </button>
         </div>
 
-        {/* Recherche */}
+        {/* Sélecteur Liste / Calendrier */}
         <div className="px-3 pb-2.5">
-          <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 absolute left-3 text-slate-500 dark:text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Chercher date, tag, texte..."
-              className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-emerald-500/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-slate-500/80 dark:placeholder:text-slate-400/80"
-            />
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
+            <button
+              type="button"
+              onClick={() => setSidebarTab('list')}
+              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                sidebarTab === 'list'
+                  ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Liste</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarTab('calendar')}
+              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                sidebarTab === 'calendar'
+                  ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Calendrier</span>
+            </button>
           </div>
         </div>
 
-        {/* Liste des notes par année (sans extrait) */}
-        <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-3">
-          {groupedNotes.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-              Aucune note trouvée
-            </div>
-          ) : (
-            groupedNotes.map(({ year, keys }) => (
-              <div key={year} className="space-y-1">
-                <div className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-slate-500 dark:text-slate-400 tabular-nums">
-                  {year}
-                </div>
-                <div className="space-y-0.5">
-                  {keys.map((key) => {
-                    const isActive = !isTemplateMode && key === activeDate;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          openDate(key);
-                          setDrawerOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
-                          isActive
-                            ? 'glass-note-active font-semibold text-slate-900 dark:text-white'
-                            : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        <span className="text-xs capitalize truncate">{formatSidebarDate(key)}</span>
-                        {key === todayKey && (
-                          <span className="luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0">
-                            Jour
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+        {sidebarTab === 'list' ? (
+          <>
+            {/* Recherche */}
+            <div className="px-3 pb-2.5">
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 absolute left-3 text-slate-500 dark:text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Chercher date, tag, texte..."
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-emerald-500/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-slate-500/80 dark:placeholder:text-slate-400/80"
+                />
               </div>
-            ))
-          )}
-        </div>
+            </div>
+
+            {/* Liste des notes par année (sans extrait) */}
+            <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-3">
+              {groupedNotes.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Aucune note trouvée
+                </div>
+              ) : (
+                groupedNotes.map(({ year, keys }) => (
+                  <div key={year} className="space-y-1">
+                    <div className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-slate-500 dark:text-slate-400 tabular-nums">
+                      {year}
+                    </div>
+                    <div className="space-y-0.5">
+                      {keys.map((key) => {
+                        const isActive = !isTemplateMode && key === activeDate;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              openDate(key);
+                              setDrawerOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
+                              isActive
+                                ? 'glass-note-active font-semibold text-slate-900 dark:text-white'
+                                : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-slate-800 dark:text-slate-200'
+                            }`}
+                          >
+                            <span className="text-xs capitalize truncate">{formatSidebarDate(key)}</span>
+                            {key === todayKey && (
+                              <span className="luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0">
+                                Jour
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        ) : (
+          <SidebarCalendar
+            activeDate={activeDate}
+            isTemplateMode={isTemplateMode}
+            notes={state.notes}
+            onSelectDate={(key) => {
+              openDate(key);
+              setDrawerOpen(false);
+            }}
+          />
+        )}
 
         {/* Pied de barre latérale minimal : uniquement la roue crantée */}
         <div className="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
@@ -759,9 +750,9 @@ export default function App() {
       </aside>
 
       {/* Espace principal */}
-      <main className="relative z-10 flex-1 flex flex-col overflow-hidden safe-pt safe-pb">
-        {/* Barre supérieure glassmorphique */}
-        <header className="glass-header flex items-center justify-between gap-2 px-3 py-2">
+      <main className="relative z-10 flex-1 flex flex-col overflow-hidden">
+        {/* Barre supérieure glassmorphique (s'étend sous la barre de statut mobile) */}
+        <header className="glass-header safe-header-pad flex items-center justify-between gap-2">
           <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
@@ -816,7 +807,7 @@ export default function App() {
         {/* Contenu */}
         <div className="flex-1 relative overflow-hidden">
           {!isEditing ? (
-            <div className="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8">
+            <div className="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8 safe-scroll-pb">
               <div className="max-w-2xl mx-auto pb-8">
                 <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">
                   {isTemplateMode ? activeTemplateName : activeDate}
@@ -880,7 +871,7 @@ export default function App() {
 
         {/* Toolbar d'édition glassmorphique */}
         {isEditing && (
-          <footer className="glass-toolbar flex items-center justify-between gap-1 px-2.5 py-2 overflow-x-auto">
+          <footer className="glass-toolbar safe-toolbar-pad flex items-center justify-between gap-1 overflow-x-auto">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -947,13 +938,11 @@ export default function App() {
         activeDate={activeDate}
         onClose={() => setSettingsOpen(false)}
         onToggleTheme={() => persistState((prev) => ({ ...prev, darkMode: !prev.darkMode }))}
-        onExportJson={() => void handleExportJson()}
         onImportJson={(e, mode) => void handleImportJson(e, mode)}
         onEditTemplate={handleEditTemplate}
         onApplyTemplate={handleApplyTemplate}
         onRenameTemplate={handleRenameTemplate}
         onImportMd={handleImportMd}
-        onExportMd={exportCurrentMd}
         onExportAllZip={() => void handleExportAllZip()}
       />
 

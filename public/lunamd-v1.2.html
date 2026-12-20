@@ -3,11 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#F3F6FA" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#0B0F17" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" id="meta-theme-color" content="#0B0F17">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="LunaMD">
     <title>LunaMD</title>
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
@@ -51,13 +50,50 @@
     </script>
 
     <style>
-        html, body {
-            height: 100dvh;
+        html {
+            background: #F3F6FA;
+            height: 100%;
             overflow: hidden;
+            overscroll-behavior: none;
+        }
+        html.dark {
+            background: #0B0F17;
+        }
+        body {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background: #F3F6FA;
             -webkit-tap-highlight-color: transparent;
+        }
+        .dark body {
+            background: #0B0F17;
         }
         .safe-pt { padding-top: env(safe-area-inset-top, 0px); }
         .safe-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
+        .safe-px {
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+        }
+        .safe-header-pad {
+            padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+            padding-bottom: 0.5rem;
+            padding-left: calc(0.75rem + env(safe-area-inset-left, 0px));
+            padding-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+        }
+        .safe-toolbar-pad {
+            padding-top: 0.5rem;
+            padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+            padding-left: calc(0.625rem + env(safe-area-inset-left, 0px));
+            padding-right: calc(0.625rem + env(safe-area-inset-right, 0px));
+        }
+        .safe-scroll-pb {
+            padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+        }
 
         /* Gradients ambiants fluides (GPU compositor-only) */
         .ambient-bg {
@@ -486,17 +522,66 @@
             </button>
         </div>
 
-        <!-- Recherche -->
+        <!-- Sélecteur Liste / Calendrier -->
         <div class="px-3 pb-2.5">
-            <div class="relative flex items-center">
-                <i class="ph ph-magnifying-glass absolute left-3 text-zen-muted dark:text-zen-darkMuted text-sm"></i>
-                <input type="text" id="search-input" oninput="renderNotesList()" placeholder="Chercher date, tag, texte..."
-                    class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-zen-accent/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-zen-muted/80 dark:placeholder:text-zen-darkMuted/80">
+            <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
+                <button type="button" id="sidebar-tab-list" onclick="setSidebarTab('list')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200">
+                    <i class="ph-bold ph-list text-xs"></i>
+                    <span>Liste</span>
+                </button>
+                <button type="button" id="sidebar-tab-calendar" onclick="setSidebarTab('calendar')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm">
+                    <i class="ph-bold ph-calendar text-xs"></i>
+                    <span>Calendrier</span>
+                </button>
             </div>
         </div>
 
-        <!-- Liste des notes catégorisée par année -->
-        <div id="notes-list" class="flex-1 overflow-y-auto px-2.5 py-1 space-y-3"></div>
+        <!-- Vue Liste -->
+        <div id="sidebar-list-view" class="hidden flex-1 flex flex-col min-h-0">
+            <!-- Recherche -->
+            <div class="px-3 pb-2.5">
+                <div class="relative flex items-center">
+                    <i class="ph ph-magnifying-glass absolute left-3 text-zen-muted dark:text-zen-darkMuted text-sm"></i>
+                    <input type="text" id="search-input" oninput="renderNotesList()" placeholder="Chercher date, tag, texte..."
+                        class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-zen-accent/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-zen-muted/80 dark:placeholder:text-zen-darkMuted/80">
+                </div>
+            </div>
+
+            <!-- Liste des notes catégorisée par année -->
+            <div id="notes-list" class="flex-1 overflow-y-auto px-2.5 py-1 space-y-3"></div>
+        </div>
+
+        <!-- Vue Calendrier -->
+        <div id="sidebar-calendar-view" class="flex-1 flex flex-col min-h-0">
+            <div class="px-3 pt-0.5 pb-2.5 border-b border-black/[0.07] dark:border-white/[0.09]">
+                <div class="flex items-center justify-between gap-1 mb-2">
+                    <button type="button" onclick="shiftCalendarMonth(-1)" aria-label="Mois précédent" class="w-8 h-8 flex items-center justify-center rounded-lg text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
+                        <i class="ph-bold ph-caret-left text-sm"></i>
+                    </button>
+                    <span id="calendar-title" class="font-display font-bold text-xs tracking-tight text-center"></span>
+                    <button type="button" onclick="shiftCalendarMonth(1)" aria-label="Mois suivant" class="w-8 h-8 flex items-center justify-center rounded-lg text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
+                        <i class="ph-bold ph-caret-right text-sm"></i>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-7 gap-1 text-center mb-1">
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">L</div>
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">M</div>
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">M</div>
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">J</div>
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">V</div>
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">S</div>
+                    <div class="text-[10px] font-bold text-zen-muted dark:text-zen-darkMuted py-0.5">D</div>
+                </div>
+
+                <div id="calendar-grid" class="grid grid-cols-7 gap-1"></div>
+
+                <p id="calendar-month-count" class="mt-2 text-[10px] font-medium text-zen-muted dark:text-zen-darkMuted text-center tabular-nums">0 note ce mois-ci</p>
+            </div>
+
+            <!-- Notes du mois affiché -->
+            <div id="calendar-month-notes" class="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5"></div>
+        </div>
 
         <!-- Pied de barre latérale minimal : uniquement la roue crantée -->
         <div class="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
@@ -507,10 +592,10 @@
     </aside>
 
     <!-- ESPACE PRINCIPAL -->
-    <main class="relative z-10 flex-1 flex flex-col overflow-hidden safe-pt safe-pb">
+    <main class="relative z-10 flex-1 flex flex-col overflow-hidden">
 
         <!-- BARRE SUPÉRIEURE GLASSMORPHIQUE -->
-        <header class="glass-header flex items-center justify-between gap-2 px-3 py-2">
+        <header class="glass-header safe-header-pad flex items-center justify-between gap-2">
             <div class="flex items-center gap-1 min-w-0">
                 <button onclick="openDrawer()" title="Liste des notes" aria-label="Ouvrir la liste des notes" class="md:hidden w-10 h-10 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition flex-shrink-0">
                     <i class="ph-bold ph-list text-lg"></i>
@@ -538,7 +623,7 @@
         <!-- ZONE DE CONTENU -->
         <div class="flex-1 relative overflow-hidden">
             <!-- VUE LECTURE (ACTIVE PAR DÉFAUT) -->
-            <div id="luna-view" class="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8">
+            <div id="luna-view" class="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8 safe-scroll-pb">
                 <div class="max-w-2xl mx-auto pb-8">
                     <h1 id="luna-title" class="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">2026-12-20</h1>
                     <div id="luna-properties-container"></div>
@@ -552,7 +637,7 @@
         </div>
 
         <!-- TOOLBAR D'ÉDITION GLASSMORPHIQUE -->
-        <footer id="edit-toolbar" class="glass-toolbar hidden items-center justify-between gap-1 px-2.5 py-2 overflow-x-auto">
+        <footer id="edit-toolbar" class="glass-toolbar safe-toolbar-pad hidden items-center justify-between gap-1 overflow-x-auto">
             <div class="flex items-center gap-1.5">
                 <button onclick="insertSnippet('# ', '')" class="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-display font-extrabold active:scale-95 transition">H1</button>
                 <button onclick="insertSnippet('## ', '')" class="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-display font-bold active:scale-95 transition">H2</button>
@@ -590,19 +675,24 @@
                     </button>
                 </div>
 
-                <!-- Section Sauvegarde JSON -->
+                <!-- Section Sauvegarde & export -->
                 <section class="space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
                             <i class="ph-bold ph-database text-zen-accent text-base"></i>
-                            <span>Sauvegarde JSON</span>
+                            <span>Sauvegarde & export</span>
                         </h3>
                         <span id="backup-notes-count" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap tabular-nums">0 note locale</span>
                     </div>
 
                     <div class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed text-zen-muted dark:text-zen-darkMuted">
-                        <p id="backup-last-export">Exportez toutes vos notes et votre modèle dans un seul fichier JSON.</p>
+                        <p id="backup-last-export">Tout exporter crée un .zip avec le JSON, le modèle et vos notes .md rangées par année.</p>
                     </div>
+
+                    <button type="button" onclick="exportAllNotesZip()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        <i class="ph-bold ph-file-zip text-sm"></i>
+                        <span>Tout exporter</span>
+                    </button>
 
                     <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
                         <button type="button" id="btn-mode-merge" onclick="setBackupImportMode('merge')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm">
@@ -614,18 +704,19 @@
                     </div>
 
                     <p id="backup-mode-hint" class="text-[11px] leading-relaxed text-zen-muted dark:text-zen-darkMuted">
-                        Conserve vos notes existantes et garde la version la plus récente en cas de doublon.
+                        Import JSON : conserve vos notes existantes et garde la version la plus récente en cas de doublon.
                     </p>
 
                     <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="exportBackupJson()" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap">
-                            <i class="ph-bold ph-download-simple text-sm"></i>
-                            <span>Exporter JSON</span>
-                        </button>
                         <label id="btn-import-json-label" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
                             <i id="btn-import-json-icon" class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
                             <span>Importer JSON</span>
                             <input type="file" id="import-json-input" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
+                        </label>
+                        <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                            <i class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
+                            <span>Importer .md</span>
+                            <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
                         </label>
                     </div>
                 </section>
@@ -670,26 +761,6 @@
                         </button>
                     </div>
                 </section>
-
-                <!-- Section Fichiers locaux (.md) -->
-                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2.5">
-                    <h3 class="font-display font-bold text-sm tracking-tight">Fichiers locaux (.md)</h3>
-                    <div class="grid grid-cols-2 gap-2">
-                        <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-upload-simple text-zen-accent"></i>
-                            <span>Importer .md</span>
-                            <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
-                        </label>
-                        <button type="button" onclick="exportCurrentMd()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-download-simple text-zen-accent"></i>
-                            <span>Exporter .md</span>
-                        </button>
-                    </div>
-                    <button type="button" onclick="exportAllNotesZip()" class="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                        <i class="ph-bold ph-file-zip text-zen-accent"></i>
-                        <span>Tout exporter (.zip)</span>
-                    </button>
-                </section>
             </div>
         </div>
     </div>
@@ -715,6 +786,9 @@
         let isTemplateMode = false;
         let confirmApplyTemplate = false;
         let backupImportMode = 'merge';
+        let sidebarTab = 'calendar';
+        let calViewYear = new Date().getFullYear();
+        let calViewMonth = new Date().getMonth();
 
         // --- DATES ---
         function formatDateKey(d) {
@@ -927,8 +1001,13 @@
             document.getElementById('luna-title').textContent = dateKey;
             document.getElementById('md-editor').value = state.notes[dateKey].content;
 
+            const parsedActive = parseDateKey(dateKey);
+            calViewYear = parsedActive.getFullYear();
+            calViewMonth = parsedActive.getMonth();
+
             renderReadingView();
             renderNotesList();
+            if (sidebarTab === 'calendar') renderCalendar();
         }
 
         function goToToday() {
@@ -1299,30 +1378,6 @@
             updateBackupUI();
         }
 
-        async function exportCurrentMd() {
-            const filename = isTemplateMode ? (state.templateName || DEFAULT_TEMPLATE_NAME) : `${activeDate}.md`;
-            const content = isTemplateMode ? (state.template || '') : (state.notes[activeDate]?.content || '');
-            const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
-            const file = new File([blob], filename, { type: 'text/markdown' });
-
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                try {
-                    await navigator.share({ files: [file], title: filename });
-                    return;
-                } catch (e) {
-                    if (e.name === 'AbortError') return;
-                }
-            }
-
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast(`${filename} exporté`);
-        }
-
         const CRC32_TABLE = (() => {
             const table = new Uint32Array(256);
             for (let i = 0; i < 256; i++) {
@@ -1424,31 +1479,62 @@
         }
 
         async function exportAllNotesZip() {
+            const exportedAt = new Date().toISOString();
+            const todayKey = getTodayKey();
             const entries = [];
+
+            // 1. Sauvegarde JSON complète
+            const payload = {
+                app: 'LunaMD',
+                version: 1,
+                exportedAt,
+                templateName: state.templateName || DEFAULT_TEMPLATE_NAME,
+                template: state.template || '',
+                ...(state.templateUpdatedAt ? { templateUpdatedAt: state.templateUpdatedAt } : {}),
+                notes: sanitizeNotesMap(state.notes)
+            };
+            entries.push({
+                name: `sauvegarde/lunamd-backup-${todayKey}.json`,
+                content: JSON.stringify(payload, null, 2),
+                updatedAt: exportedAt
+            });
+
+            // 2. Modèle (.md)
+            const templateFilename = (state.templateName || DEFAULT_TEMPLATE_NAME).replace(/^\/+/, '');
+            const templateContent = (state.template && state.template.trim().length > 0)
+                ? state.template
+                : `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n\n## Mes tâches\n\n- [ ] \n`;
+            entries.push({
+                name: `modele/${templateFilename}`,
+                content: templateContent,
+                updatedAt: state.templateUpdatedAt || exportedAt
+            });
+
+            // 3. Toutes les notes .md rangées par année
             const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
             for (const key of sortedKeys) {
                 const note = state.notes[key];
-                entries.push({ name: `${key}.md`, content: note?.content || '', updatedAt: note?.updatedAt });
-            }
-            if (state.template && state.template.trim().length > 0) {
+                const yearMatch = key.match(/^(\d{4})-\d{2}-\d{2}$/);
+                const folder = yearMatch ? `notes/${yearMatch[1]}` : 'notes/autres';
                 entries.push({
-                    name: state.templateName || DEFAULT_TEMPLATE_NAME,
-                    content: state.template,
-                    updatedAt: state.templateUpdatedAt
+                    name: `${folder}/${key}.md`,
+                    content: note?.content || '',
+                    updatedAt: note?.updatedAt
                 });
             }
-            if (entries.length === 0) {
-                showToast('Aucune note à exporter');
-                return;
-            }
+
+            state.lastBackupAt = exportedAt;
+            saveState();
+            updateBackupUI();
+
             const blob = createZipBlob(entries);
-            const filename = `lunamd-notes-${getTodayKey()}.zip`;
+            const filename = `lunamd-export-${todayKey}.zip`;
             const file = new File([blob], filename, { type: 'application/zip' });
 
             if (navigator.canShare && navigator.canShare({ files: [file] })) {
                 try {
                     await navigator.share({ files: [file], title: filename });
-                    showToast(`${entries.length} fichier(s) exporté(s) en .zip`);
+                    showToast(`Export complet (.zip) — ${sortedKeys.length} note(s)`);
                     return;
                 } catch (e) {
                     if (e.name === 'AbortError') return;
@@ -1461,7 +1547,7 @@
             a.download = filename;
             a.click();
             URL.revokeObjectURL(url);
-            showToast(`${entries.length} fichier(s) exporté(s) en .zip`);
+            showToast(`Export complet (.zip) — ${sortedKeys.length} note(s)`);
         }
 
         // --- MODÈLE DE NOTE ---
@@ -1607,7 +1693,7 @@
                 const formatted = formatDateTimeFR(state.lastBackupAt);
                 lastEl.textContent = formatted
                     ? `Dernier export : ${formatted}`
-                    : 'Exportez toutes vos notes et votre modèle dans un seul fichier JSON.';
+                    : 'Tout exporter crée un .zip avec le JSON, le modèle et vos notes .md rangées par année.';
             }
             if (mergeBtn && replaceBtn) {
                 if (backupImportMode === 'merge') {
@@ -1620,8 +1706,8 @@
             }
             if (hintEl) {
                 hintEl.textContent = backupImportMode === 'merge'
-                    ? 'Conserve vos notes existantes et garde la version la plus récente en cas de doublon.'
-                    : 'Attention : remplace toutes les notes et le modèle actuels par ceux du fichier JSON.';
+                    ? 'Import JSON : conserve vos notes existantes et garde la version la plus récente en cas de doublon.'
+                    : 'Attention : l’import JSON remplace toutes les notes et le modèle actuels.';
             }
             if (importLabel && importIcon) {
                 if (backupImportMode === 'replace') {
@@ -1632,44 +1718,6 @@
                     importIcon.className = 'ph-bold ph-upload-simple text-zen-accent text-sm';
                 }
             }
-        }
-
-        async function exportBackupJson() {
-            const exportedAt = new Date().toISOString();
-            const payload = {
-                app: 'LunaMD',
-                version: 1,
-                exportedAt,
-                templateName: state.templateName || DEFAULT_TEMPLATE_NAME,
-                template: state.template || '',
-                ...(state.templateUpdatedAt ? { templateUpdatedAt: state.templateUpdatedAt } : {}),
-                notes: sanitizeNotesMap(state.notes)
-            };
-            const filename = `lunamd-backup-${getTodayKey()}.json`;
-            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-            const file = new File([blob], filename, { type: 'application/json' });
-
-            state.lastBackupAt = exportedAt;
-            saveState();
-            updateBackupUI();
-
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                try {
-                    await navigator.share({ files: [file], title: filename });
-                    showToast('Sauvegarde JSON exportée');
-                    return;
-                } catch (e) {
-                    if (e.name === 'AbortError') return;
-                }
-            }
-
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('Sauvegarde JSON exportée');
         }
 
         async function handleImportJson(event) {
@@ -1749,16 +1797,169 @@
             showToast(appliedCount > 0 ? `${appliedCount} note(s) importée(s) / mise(s) à jour` : 'Toutes les notes sont déjà à jour');
         }
 
+        // --- CALENDRIER DANS LA BARRE LATÉRALE ---
+        function setSidebarTab(tab) {
+            sidebarTab = tab === 'calendar' ? 'calendar' : 'list';
+            const listBtn = document.getElementById('sidebar-tab-list');
+            const calBtn = document.getElementById('sidebar-tab-calendar');
+            const listView = document.getElementById('sidebar-list-view');
+            const calView = document.getElementById('sidebar-calendar-view');
+            if (!listBtn || !calBtn || !listView || !calView) return;
+
+            const activeCls = 'py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm';
+            const inactiveCls = 'py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200';
+
+            if (sidebarTab === 'calendar') {
+                listBtn.className = inactiveCls;
+                calBtn.className = activeCls;
+                listView.classList.add('hidden');
+                calView.classList.remove('hidden');
+                const d = parseDateKey(activeDate);
+                calViewYear = d.getFullYear();
+                calViewMonth = d.getMonth();
+                renderCalendar();
+            } else {
+                listBtn.className = activeCls;
+                calBtn.className = inactiveCls;
+                calView.classList.add('hidden');
+                listView.classList.remove('hidden');
+                renderNotesList();
+            }
+        }
+
+        function shiftCalendarMonth(delta) {
+            const next = new Date(calViewYear, calViewMonth + delta, 1);
+            calViewYear = next.getFullYear();
+            calViewMonth = next.getMonth();
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            const titleEl = document.getElementById('calendar-title');
+            const gridEl = document.getElementById('calendar-grid');
+            const countEl = document.getElementById('calendar-month-count');
+            const monthNotesEl = document.getElementById('calendar-month-notes');
+            if (!titleEl || !gridEl || !countEl || !monthNotesEl) return;
+
+            const firstOfMonth = new Date(calViewYear, calViewMonth, 1);
+            const labelRaw = firstOfMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+            titleEl.textContent = labelRaw.charAt(0).toUpperCase() + labelRaw.slice(1);
+
+            const startWeekday = (firstOfMonth.getDay() + 6) % 7;
+            const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+            const daysInPrevMonth = new Date(calViewYear, calViewMonth, 0).getDate();
+            const todayKey = getTodayKey();
+
+            const cells = [];
+            for (let i = startWeekday - 1; i >= 0; i--) {
+                const d = new Date(calViewYear, calViewMonth - 1, daysInPrevMonth - i);
+                cells.push({ key: formatDateKey(d), day: d.getDate(), inMonth: false });
+            }
+
+            const monthKeys = [];
+            for (let day = 1; day <= daysInMonth; day++) {
+                const d = new Date(calViewYear, calViewMonth, day);
+                const key = formatDateKey(d);
+                if (state.notes[key]) monthKeys.push(key);
+                cells.push({ key, day, inMonth: true });
+            }
+
+            const remainder = cells.length % 7;
+            if (remainder !== 0) {
+                const extra = 7 - remainder;
+                for (let day = 1; day <= extra; day++) {
+                    const d = new Date(calViewYear, calViewMonth + 1, day);
+                    cells.push({ key: formatDateKey(d), day: d.getDate(), inMonth: false });
+                }
+            }
+
+            gridEl.innerHTML = '';
+            cells.forEach(({ key, day, inMonth }) => {
+                const hasNote = Boolean(state.notes[key]);
+                const isSelected = !isTemplateMode && key === activeDate;
+                const isToday = key === todayKey;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.setAttribute('aria-label', `${key}${hasNote ? ' (note existante)' : ''}`);
+
+                let cls = 'relative aspect-square rounded-lg flex flex-col items-center justify-center text-[11px] leading-none tabular-nums transition active:scale-95 ';
+                if (isSelected) {
+                    cls += 'bg-emerald-500 text-slate-950 font-bold shadow-sm';
+                } else if (isToday) {
+                    cls += 'ring-1 ring-emerald-500/70 font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]';
+                } else if (inMonth) {
+                    cls += 'text-slate-800 dark:text-slate-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]';
+                } else {
+                    cls += 'text-slate-400 dark:text-slate-600 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]';
+                }
+                btn.className = cls;
+
+                const num = document.createElement('span');
+                num.textContent = String(day);
+                btn.appendChild(num);
+
+                if (hasNote) {
+                    const dot = document.createElement('span');
+                    dot.className = 'w-1 h-1 rounded-full mt-0.5 ' + (isSelected ? 'bg-slate-950/75' : inMonth ? 'bg-emerald-500' : 'bg-emerald-500/45');
+                    btn.appendChild(dot);
+                }
+
+                btn.onclick = () => {
+                    openDate(key);
+                    closeDrawer();
+                };
+                gridEl.appendChild(btn);
+            });
+
+            monthKeys.sort((a, b) => b.localeCompare(a));
+            countEl.textContent = `${monthKeys.length} note${monthKeys.length > 1 ? 's' : ''} ce mois-ci`;
+
+            monthNotesEl.innerHTML = '';
+            if (monthKeys.length === 0) {
+                monthNotesEl.innerHTML = '<div class="py-6 text-center text-xs text-zen-muted dark:text-zen-darkMuted">Aucune note ce mois-ci</div>';
+                return;
+            }
+            monthKeys.forEach((key) => {
+                const isActive = !isTemplateMode && key === activeDate;
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between gap-2 ' + (
+                    isActive
+                        ? 'glass-note-active font-semibold text-zen-text dark:text-white'
+                        : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-zen-text/85 dark:text-slate-200'
+                );
+                row.onclick = () => {
+                    openDate(key);
+                    closeDrawer();
+                };
+                const label = document.createElement('span');
+                label.className = 'text-xs capitalize truncate';
+                label.textContent = formatSidebarDate(key);
+                row.appendChild(label);
+                if (key === todayKey) {
+                    const badge = document.createElement('span');
+                    badge.className = 'luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0';
+                    badge.textContent = 'Jour';
+                    row.appendChild(badge);
+                }
+                monthNotesEl.appendChild(row);
+            });
+        }
+
         // --- THÈME & TIROIR ---
         function applyTheme() {
             const html = document.documentElement;
             const icon = document.getElementById('theme-icon');
+            const themeMeta = document.getElementById('meta-theme-color');
             if (state.darkMode) {
                 html.classList.add('dark');
                 if (icon) icon.className = 'ph ph-sun text-base';
+                if (themeMeta) themeMeta.setAttribute('content', '#0B0F17');
             } else {
                 html.classList.remove('dark');
                 if (icon) icon.className = 'ph ph-moon text-base';
+                if (themeMeta) themeMeta.setAttribute('content', '#F3F6FA');
             }
             updateSwitchEl('theme-switch', !!state.darkMode);
         }

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Database,
-  Download,
   FileArchive,
   FileText,
   Pencil,
@@ -23,13 +22,11 @@ interface SettingsModalProps {
   activeDate: string;
   onClose: () => void;
   onToggleTheme: () => void;
-  onExportJson: () => void;
   onImportJson: (e: React.ChangeEvent<HTMLInputElement>, mode: BackupImportMode) => void;
   onEditTemplate: () => void;
   onApplyTemplate: () => void;
   onRenameTemplate: (name: string) => void;
   onImportMd: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onExportMd: () => void;
   onExportAllZip: () => void;
 }
 
@@ -43,13 +40,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   activeDate,
   onClose,
   onToggleTheme,
-  onExportJson,
   onImportJson,
   onEditTemplate,
   onApplyTemplate,
   onRenameTemplate,
   onImportMd,
-  onExportMd,
   onExportAllZip,
 }) => {
   const [importMode, setImportMode] = useState<BackupImportMode>('merge');
@@ -120,12 +115,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
 
-          {/* Sauvegarde JSON */}
+          {/* Sauvegarde & export */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display font-bold text-sm tracking-tight flex items-center gap-2">
                 <Database className="w-4 h-4 text-emerald-500" />
-                <span>Sauvegarde JSON</span>
+                <span>Sauvegarde & export</span>
               </h3>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
                 {notesLabel}
@@ -136,9 +131,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p>
                 {formattedLastBackup
                   ? `Dernier export : ${formattedLastBackup}`
-                  : 'Exportez toutes vos notes et votre modèle dans un seul fichier JSON.'}
+                  : 'Tout exporter crée un .zip avec le JSON, le modèle et vos notes .md rangées par année.'}
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={onExportAllZip}
+              className="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <FileArchive className="w-3.5 h-3.5" />
+              <span>Tout exporter</span>
+            </button>
 
             <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
               <button
@@ -167,19 +171,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
               {importMode === 'merge'
-                ? 'Conserve vos notes existantes et garde la version la plus récente en cas de doublon.'
-                : 'Attention : remplace toutes les notes et le modèle actuels par ceux du fichier JSON.'}
+                ? 'Import JSON : conserve vos notes existantes et garde la version la plus récente en cas de doublon.'
+                : 'Attention : l’import JSON remplace toutes les notes et le modèle actuels.'}
             </p>
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onExportJson}
-                className="py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Exporter JSON</span>
-              </button>
               <label
                 className={`glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap ${
                   importMode === 'replace'
@@ -193,6 +189,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="file"
                   accept=".json,application/json"
                   onChange={(e) => onImportJson(e, importMode)}
+                  className="hidden"
+                />
+              </label>
+              <label className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Importer .md</span>
+                <input
+                  type="file"
+                  accept=".md,.txt,.markdown"
+                  multiple
+                  onChange={onImportMd}
                   className="hidden"
                 />
               </label>
@@ -296,42 +303,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               )}
             </div>
-          </section>
-
-          {/* Fichiers locaux (.md) */}
-          <section className="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2.5">
-            <h3 className="font-display font-bold text-sm tracking-tight">
-              Fichiers locaux (.md)
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                <Upload className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Importer .md</span>
-                <input
-                  type="file"
-                  accept=".md,.txt,.markdown"
-                  multiple
-                  onChange={onImportMd}
-                  className="hidden"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={onExportMd}
-                className="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Exporter .md</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={onExportAllZip}
-              className="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap"
-            >
-              <FileArchive className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Tout exporter (.zip)</span>
-            </button>
           </section>
         </div>
       </div>

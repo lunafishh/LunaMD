@@ -319,25 +319,48 @@ export function createZipBlob(entries: ZipEntryInput[]): Blob {
   });
 }
 
-export function buildNotesZipBlob(state: LunaState): { blob: Blob; count: number } {
+export function buildNotesZipBlob(state: LunaState): {
+  blob: Blob;
+  count: number;
+  exportedAt: string;
+} {
+  const exportedAt = new Date().toISOString();
+  const todayKey = getTodayKey();
   const entries: ZipEntryInput[] = [];
+
+  // 1. Sauvegarde JSON complète
+  entries.push({
+    name: `sauvegarde/lunamd-backup-${todayKey}.json`,
+    content: buildBackupJson(state),
+    updatedAt: exportedAt,
+  });
+
+  // 2. Modèle (.md) — personnalisé ou modèle par défaut si vide
+  const templateFilename = (state.templateName || DEFAULT_TEMPLATE_NAME).replace(/^\/+/, '');
+  const templateContent =
+    state.template && state.template.trim().length > 0
+      ? state.template
+      : `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n\n## Mes tâches\n\n- [ ] \n`;
+  entries.push({
+    name: `modele/${templateFilename}`,
+    content: templateContent,
+    updatedAt: state.templateUpdatedAt || exportedAt,
+  });
+
+  // 3. Toutes les notes .md rangées par année
   const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
   for (const key of sortedKeys) {
     const note = state.notes[key];
+    const yearMatch = key.match(/^(\d{4})-\d{2}-\d{2}$/);
+    const folder = yearMatch ? `notes/${yearMatch[1]}` : 'notes/autres';
     entries.push({
-      name: `${key}.md`,
+      name: `${folder}/${key}.md`,
       content: note?.content || '',
       updatedAt: note?.updatedAt,
     });
   }
-  if (state.template && state.template.trim().length > 0) {
-    entries.push({
-      name: state.templateName || DEFAULT_TEMPLATE_NAME,
-      content: state.template,
-      updatedAt: state.templateUpdatedAt,
-    });
-  }
-  return { blob: createZipBlob(entries), count: entries.length };
+
+  return { blob: createZipBlob(entries), count: sortedKeys.length, exportedAt };
 }
 
 export function loadLunaState(): LunaState {
