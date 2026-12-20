@@ -3,43 +3,29 @@ import { marked } from 'marked';
 export interface NoteRecord {
   content: string;
   updatedAt: string;
-  driveFileId?: string;
-  lastSyncedAt?: string;
-}
-
-export type SyncStatus = 'idle' | 'connected' | 'syncing' | 'success' | 'error';
-
-export type DriveScopeMode = 'drive.file' | 'drive';
-
-export interface DriveConfig {
-  clientId: string;
-  folderId: string;
-  folderName: string;
-  scopeMode: DriveScopeMode;
-  autoSync: boolean;
-  lastSyncAt: string | null;
-  lastSyncStatus: SyncStatus;
-  lastSyncMessage: string;
 }
 
 export interface LunaState {
   notes: Record<string, NoteRecord>;
   darkMode: boolean;
-  drive: DriveConfig;
+  templateName: string;
+  template: string;
+  templateUpdatedAt?: string;
+  lastBackupAt?: string;
+}
+
+export interface LunaBackupPayload {
+  app: 'LunaMD';
+  version: 1;
+  exportedAt: string;
+  templateName: string;
+  template: string;
+  templateUpdatedAt?: string;
+  notes: Record<string, NoteRecord>;
 }
 
 export const STORAGE_KEY = 'lunamd_v1_data';
-
-export const DEFAULT_DRIVE_CONFIG: DriveConfig = {
-  clientId: '',
-  folderId: '',
-  folderName: 'LunaMD',
-  scopeMode: 'drive.file',
-  autoSync: true,
-  lastSyncAt: null,
-  lastSyncStatus: 'idle',
-  lastSyncMessage: '',
-};
+export const DEFAULT_TEMPLATE_NAME = '0. Modèle.md';
 
 export function formatDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -83,15 +69,146 @@ export function formatShortFR(key: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function formatTimeFR(isoString: string | null): string {
+export function formatDateTimeFR(isoString?: string): string {
   if (!isoString) return '';
   const d = new Date(isoString);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
-export function defaultTemplate(dateKey: string): string {
+export function normalizeFilename(name: string): string {
+  return (name || '').normalize('NFC').trim().toLowerCase();
+}
+
+export function isTemplateFilename(filename: string, templateName = DEFAULT_TEMPLATE_NAME): boolean {
+  const norm = normalizeFilename(filename);
+  if (!norm) return false;
+  if (norm === normalizeFilename(templateName || DEFAULT_TEMPLATE_NAME)) return true;
+  if (norm === normalizeFilename(DEFAULT_TEMPLATE_NAME)) return true;
+  return /^0\.\s*mod[eè]le\.md$/i.test(filename.normalize('NFC').trim());
+}
+
+export function applyTemplateVariables(template: string, dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  const yearFull = String(d.getFullYear());
+  const yearShort = yearFull.slice(-2);
+  const monthNum = String(d.getMonth() + 1);
+  const monthPad = monthNum.padStart(2, '0');
+  const dayNum = String(d.getDate());
+  const dayPad = dayNum.padStart(2, '0');
+  const weekdayLong = d.toLocaleDateString('fr-FR', { weekday: 'long' });
+  const weekdayShort = d.toLocaleDateString('fr-FR', { weekday: 'short' });
+  const monthLong = d.toLocaleDateString('fr-FR', { month: 'long' });
+  const monthShort = d.toLocaleDateString('fr-FR', { month: 'short' });
+  const longFR = formatFrenchLongDate(dateKey);
+
+  const formatWithPattern = (pattern: string): string => {
+    const trimmed = pattern.trim();
+    if (trimmed.toLowerCase() === 'long') return longFR;
+    const tokenMap: Record<string, string> = {
+      YYYY: yearFull,
+      YY: yearShort,
+      MMMM: monthLong,
+      MMM: monthShort,
+      MM: monthPad,
+      M: monthNum,
+      dddd: weekdayLong,
+      ddd: weekdayShort,
+      DD: dayPad,
+      D: dayNum,
+    };
+    const result = trimmed.replace(/YYYY|YY|MMMM|MMM|MM|M|dddd|ddd|DD|D/g, (t) => tokenMap[t] ?? t);
+    if (trimmed.startsWith('dddd') && result.length > 0) {
+      return result.charAt(0).toUpperCase() + result.slice(1);
+    }
+    return result;
+  };
+
+  return template
+    .replace(/\{\{\s*date\s*:\s*([^}]+?)\s*\}\}/gi, (_, fmt: string) => formatWithPattern(fmt))
+    .replace(/\{\{\s*date_fr\s*\}\}/gi, longFR)
+    .replace(/\{\{\s*date\s*\}\}/gi, dateKey)
+    .replace(/\{\{\s*title\s*\}\}/gi, dateKey)
+    .replace(/\{\{\s*year\s*\}\}/gi, yearFull)
+    .replace(/\{\{\s*month\s*\}\}/gi, monthPad)
+    .replace(/\{\{\s*day\s*\}\}/gi, dayPad)
+    .replace(/\{\{\s*weekday\s*\}\}/gi, weekdayLong);
+}
+
+export function defaultTemplate(dateKey: string, customTemplate?: string): string {
+  if (typeof customTemplate === 'string' && customTemplate.trim().length > 0) {
+    return applyTemplateVariables(customTemplate, dateKey);
+  }
   return `---\ndate: ${dateKey}\ntags:\n  - daily\n---\n\n# ${formatFrenchLongDate(dateKey)}\n\n## Mes tâches\n\n- [ ] \n`;
+}
+
+function sanitizeNotesMap(rawNotes: unknown): Record<string, NoteRecord> {
+  const cleanNotes: Record<string, NoteRecord> = {};
+  if (!rawNotes || typeof rawNotes !== 'object' || Array.isArray(rawNotes)) {
+    return cleanNotes;
+  }
+  for (const [k, v] of Object.entries(rawNotes as Record<string, unknown>)) {
+    if (typeof v === 'string') {
+      cleanNotes[k] = { content: v, updatedAt: new Date().toISOString() };
+    } else if (v && typeof v === 'object') {
+      const rec = v as Partial<NoteRecord>;
+      cleanNotes[k] = {
+        content: typeof rec.content === 'string' ? rec.content : '',
+        updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
+      };
+    }
+  }
+  return cleanNotes;
+}
+
+export function buildBackupJson(state: LunaState): string {
+  const payload: LunaBackupPayload = {
+    app: 'LunaMD',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    templateName: state.templateName || DEFAULT_TEMPLATE_NAME,
+    template: state.template || '',
+    ...(state.templateUpdatedAt ? { templateUpdatedAt: state.templateUpdatedAt } : {}),
+    notes: sanitizeNotesMap(state.notes),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseBackupJson(rawText: string): {
+  notes: Record<string, NoteRecord>;
+  templateName?: string;
+  template?: string;
+  templateUpdatedAt?: string;
+} | null {
+  try {
+    const parsed = JSON.parse(rawText) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (!obj.notes || typeof obj.notes !== 'object' || Array.isArray(obj.notes)) {
+      return null;
+    }
+    const notes = sanitizeNotesMap(obj.notes);
+    return {
+      notes,
+      ...(typeof obj.templateName === 'string' && obj.templateName.trim()
+        ? { templateName: obj.templateName.trim() }
+        : {}),
+      ...(typeof obj.template === 'string' ? { template: obj.template } : {}),
+      ...(typeof obj.templateUpdatedAt === 'string'
+        ? { templateUpdatedAt: obj.templateUpdatedAt }
+        : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function loadLunaState(): LunaState {
@@ -103,7 +220,8 @@ export function loadLunaState(): LunaState {
   const fallback: LunaState = {
     notes: {},
     darkMode: prefersDark,
-    drive: { ...DEFAULT_DRIVE_CONFIG },
+    templateName: DEFAULT_TEMPLATE_NAME,
+    template: '',
   };
 
   try {
@@ -114,42 +232,18 @@ export function loadLunaState(): LunaState {
       return fallback;
     }
     const obj = parsed as Partial<LunaState>;
-    const cleanNotes: Record<string, NoteRecord> = {};
-    if (obj.notes && typeof obj.notes === 'object' && !Array.isArray(obj.notes)) {
-      for (const [k, v] of Object.entries(obj.notes)) {
-        if (v && typeof v === 'object') {
-          const rec = v as Partial<NoteRecord>;
-          cleanNotes[k] = {
-            content: typeof rec.content === 'string' ? rec.content : '',
-            updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
-            ...(typeof rec.driveFileId === 'string' ? { driveFileId: rec.driveFileId } : {}),
-            ...(typeof rec.lastSyncedAt === 'string' ? { lastSyncedAt: rec.lastSyncedAt } : {}),
-          };
-        }
-      }
-    }
-    const rawDrive =
-      obj.drive && typeof obj.drive === 'object' && !Array.isArray(obj.drive)
-        ? (obj.drive as Partial<DriveConfig>)
-        : {};
     return {
-      notes: cleanNotes,
+      notes: sanitizeNotesMap(obj.notes),
       darkMode: typeof obj.darkMode === 'boolean' ? obj.darkMode : prefersDark,
-      drive: {
-        ...DEFAULT_DRIVE_CONFIG,
-        ...rawDrive,
-        folderId: typeof rawDrive.folderId === 'string' ? rawDrive.folderId : '',
-        folderName:
-          typeof rawDrive.folderName === 'string' && rawDrive.folderName.trim()
-            ? rawDrive.folderName
-            : DEFAULT_DRIVE_CONFIG.folderName,
-        autoSync:
-          typeof rawDrive.autoSync === 'boolean'
-            ? rawDrive.autoSync
-            : DEFAULT_DRIVE_CONFIG.autoSync,
-        lastSyncMessage:
-          typeof rawDrive.lastSyncMessage === 'string' ? rawDrive.lastSyncMessage : '',
-      },
+      templateName:
+        typeof obj.templateName === 'string' && obj.templateName.trim()
+          ? obj.templateName.trim()
+          : DEFAULT_TEMPLATE_NAME,
+      template: typeof obj.template === 'string' ? obj.template : '',
+      ...(typeof obj.templateUpdatedAt === 'string'
+        ? { templateUpdatedAt: obj.templateUpdatedAt }
+        : {}),
+      ...(typeof obj.lastBackupAt === 'string' ? { lastBackupAt: obj.lastBackupAt } : {}),
     };
   } catch {
     return fallback;
@@ -255,12 +349,11 @@ export function renderMarkdownSafe(body: string): string {
     return sanitizeMarkdownHtml(typeof raw === 'string' ? raw : '');
   } catch (err) {
     console.error('Markdown render error:', err);
-    const escaped = String(body || '')
+    return String(body || '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/\n/g, '<br>');
-    return escaped;
   }
 }
 

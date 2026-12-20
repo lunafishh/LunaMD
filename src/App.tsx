@@ -7,57 +7,38 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Cloud,
-  CloudCheck,
   List,
   Menu,
   Moon,
   Pencil,
-  RefreshCw,
   Search,
   Settings,
   Share2,
   Sun,
   Tag,
-  WifiOff,
   X,
-  AlertCircle,
 } from 'lucide-react';
 import {
+  DEFAULT_TEMPLATE_NAME,
+  buildBackupJson,
   defaultTemplate,
   formatDateKey,
   formatShortFR,
   formatSidebarDate,
-  formatTimeFR,
   getTodayKey,
   highlightInlineTags,
+  isTemplateFilename,
   loadLunaState,
+  parseBackupJson,
   parseDateKey,
   parseFrontmatter,
   renderMarkdownSafe,
   saveLunaState,
   toggleCheckboxInMarkdown,
-  type DriveConfig,
   type LunaState,
   type NoteRecord,
 } from './lib/luna';
-import {
-  DRIVE_FOLDER_NAME,
-  GOOGLE_CLIENT_ID,
-  createDriveFolderApi,
-  downloadDriveFile,
-  findOrCreateDriveFolder,
-  listDriveFoldersApi,
-  listDriveMarkdownFiles,
-  openDriveFolderPicker,
-  requestGoogleToken,
-  revokeGoogleToken,
-  uploadNoteToDriveApi,
-  type DriveFolderMeta,
-} from './lib/drive';
-import { SettingsModal } from './components/SettingsModal';
-
-const AUTO_SYNC_DEBOUNCE_MS = 1500;
+import { SettingsModal, type BackupImportMode } from './components/SettingsModal';
 
 interface ToastItem {
   id: number;
@@ -72,7 +53,7 @@ export default function App() {
     const startKey = paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : getTodayKey();
     if (!initial.notes[startKey]) {
       initial.notes[startKey] = {
-        content: defaultTemplate(startKey),
+        content: defaultTemplate(startKey, initial.template),
         updatedAt: new Date().toISOString(),
       };
       saveLunaState(initial);
@@ -87,37 +68,19 @@ export default function App() {
   });
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isTemplateMode, setIsTemplateMode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [saveLabel, setSaveLabel] = useState('Sauvegardé');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  // Google Drive runtime state (access token strictly in memory)
-  const [driveToken, setDriveToken] = useState<string | null>(null);
-  const [driveTokenExpiresAt, setDriveTokenExpiresAt] = useState(0);
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [folders, setFolders] = useState<DriveFolderMeta[]>([]);
-  const [isLoadingFolders, setIsLoadingFolders] = useState(false);
-  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
-
   const stateRef = useRef(state);
   stateRef.current = state;
 
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const bodyContainerRef = useRef<HTMLDivElement | null>(null);
-  const autoSyncTimerRef = useRef<number | null>(null);
-  const pendingDatesRef = useRef<Set<string>>(new Set());
   const toastIdRef = useRef(1);
-  const tokenRef = useRef<string | null>(null);
-  const tokenExpRef = useRef(0);
-  tokenRef.current = driveToken;
-  tokenExpRef.current = driveTokenExpiresAt;
-
-  const isTokenValid = Boolean(driveToken && Date.now() < driveTokenExpiresAt);
 
   const showToast = useCallback((message: string) => {
     const id = toastIdRef.current++;
@@ -145,262 +108,10 @@ export default function App() {
     document.documentElement.classList.toggle('dark', state.darkMode);
   }, [state.darkMode]);
 
-  // Network listeners
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
-
-  const handleUnauthorized = useCallback(() => {
-    setDriveToken(null);
-    setDriveTokenExpiresAt(0);
-    setFolders([]);
-    tokenRef.current = null;
-    tokenExpRef.current = 0;
-  }, []);
-
-  const ensureDriveFolderId = useCallback(
-    async (token: string, forceRefresh = false): Promise<string> => {
-      const existingId = stateRef.current.drive.folderId.trim();
-      if (existingId && !forceRefresh) return existingId;
-      const targetName = stateRef.current.drive.folderName?.trim() || DRIVE_FOLDER_NAME;
-      const folder = await findOrCreateDriveFolder(token, targetName, handleUnauthorized);
-      persistState((prev) => ({
-        ...prev,
-        drive: {
-          ...prev.drive,
-          folderId: folder.id,
-          folderName: folder.name || targetName,
-        },
-      }));
-      return folder.id;
-    },
-    [handleUnauthorized, persistState]
-  );
-
-  const pushSingleNote = useCallback(
-    async (dateKey: string, notify: boolean) => {
-      const token = tokenRef.current;
-      const valid = Boolean(token && Date.now() < tokenExpRef.current);
-      const current = stateRef.current;
-      if (!navigator.onLine || !valid || !token) return;
-      const note = current.notes[dateKey];
-      if (!note) return;
-
-      setIsSyncing(true);
-      try {
-        const folderId = await ensureDriveFolderId(token);
-        const uploaded = await uploadNoteToDriveApi(
-          token,
-          folderId,
-          dateKey,
-          note,
-          handleUnauthorized
-        );
-        const syncedAt = uploaded.modifiedTime || new Date().toISOString();
-        persistState((prev) => ({
-          ...prev,
-          notes: {
-            ...prev.notes,
-            [dateKey]: {
-              ...(prev.notes[dateKey] || note),
-              driveFileId: uploaded.id,
-              lastSyncedAt: syncedAt,
-            },
-          },
-          drive: {
-            ...prev.drive,
-            lastSyncAt: new Date().toISOString(),
-            lastSyncStatus: 'success',
-            lastSyncMessage: `${dateKey}.md synchronisé`,
-          },
-        }));
-        if (notify) showToast(`${dateKey}.md synchronisé`);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : `Échec envoi ${dateKey}.md`;
-        persistState((prev) => ({
-          ...prev,
-          drive: {
-            ...prev.drive,
-            lastSyncStatus: 'error',
-            lastSyncMessage: message,
-          },
-        }));
-      } finally {
-        setIsSyncing(false);
-      }
-    },
-    [ensureDriveFolderId, handleUnauthorized, persistState, showToast]
-  );
-
-  const scheduleAutoSync = useCallback(
-    (dateKey: string) => {
-      const current = stateRef.current;
-      const valid = Boolean(tokenRef.current && Date.now() < tokenExpRef.current);
-      if (!current.drive.autoSync || !navigator.onLine || !valid) {
-        return;
-      }
-      pendingDatesRef.current.add(dateKey);
-      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
-      autoSyncTimerRef.current = window.setTimeout(async () => {
-        const dates = Array.from(pendingDatesRef.current);
-        pendingDatesRef.current.clear();
-        for (const key of dates) {
-          await pushSingleNote(key, false);
-        }
-      }, AUTO_SYNC_DEBOUNCE_MS);
-    },
-    [pushSingleNote]
-  );
-
-  const syncNow = useCallback(
-    async (explicitToken?: string, explicitFolderId?: string) => {
-      const token = explicitToken || tokenRef.current;
-      const exp = explicitToken ? Date.now() + 60_000 : tokenExpRef.current;
-
-      if (isSyncing) return;
-      if (!navigator.onLine) {
-        showToast('Hors ligne : mode local actif');
-        return;
-      }
-      if (!token || Date.now() >= exp) {
-        showToast('Connectez-vous avec Google');
-        return;
-      }
-
-      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
-      setIsSyncing(true);
-
-      let pulled = 0;
-      let pushed = 0;
-
-      try {
-        let folderId = explicitFolderId || (await ensureDriveFolderId(token));
-        let remoteFiles;
-        try {
-          remoteFiles = await listDriveMarkdownFiles(token, folderId, handleUnauthorized);
-        } catch (err) {
-          // If cached folderId was removed/trashed on Drive, locate or recreate it automatically
-          if (err instanceof Error && err.message.includes('(404)')) {
-            folderId = await ensureDriveFolderId(token, true);
-            remoteFiles = await listDriveMarkdownFiles(token, folderId, handleUnauthorized);
-          } else {
-            throw err;
-          }
-        }
-        const remoteByDate: Record<string, (typeof remoteFiles)[number]> = {};
-
-        for (const file of remoteFiles) {
-          if (!file.name || !file.name.toLowerCase().endsWith('.md')) continue;
-          const m = file.name.match(/^(\d{4}-\d{2}-\d{2})\.md$/i);
-          if (!m) continue;
-          const dateKey = m[1];
-          const prev = remoteByDate[dateKey];
-          if (!prev || new Date(file.modifiedTime) > new Date(prev.modifiedTime)) {
-            remoteByDate[dateKey] = file;
-          }
-        }
-
-        const nextNotes: Record<string, NoteRecord> = { ...stateRef.current.notes };
-
-        // PULL
-        for (const [dateKey, file] of Object.entries(remoteByDate)) {
-          const localNote = nextNotes[dateKey];
-          const remoteMs = new Date(file.modifiedTime).getTime();
-          const localMs = localNote?.updatedAt ? new Date(localNote.updatedAt).getTime() : 0;
-          const isUntouchedTemplate =
-            Boolean(localNote) &&
-            !localNote.driveFileId &&
-            !localNote.lastSyncedAt &&
-            localNote.content.trim() === defaultTemplate(dateKey).trim();
-
-          if (!localNote || isUntouchedTemplate || remoteMs > localMs + 500) {
-            const text = await downloadDriveFile(token, file.id, handleUnauthorized);
-            nextNotes[dateKey] = {
-              content: text,
-              updatedAt: file.modifiedTime,
-              driveFileId: file.id,
-              lastSyncedAt: file.modifiedTime,
-            };
-            pulled++;
-          } else if (!localNote.driveFileId) {
-            nextNotes[dateKey] = { ...localNote, driveFileId: file.id };
-          }
-        }
-
-        // PUSH
-        for (const dateKey of Object.keys(nextNotes)) {
-          const note = nextNotes[dateKey];
-          const isUntouchedTemplate =
-            !note.driveFileId &&
-            !note.lastSyncedAt &&
-            note.content.trim() === defaultTemplate(dateKey).trim();
-          if (isUntouchedTemplate) continue;
-
-          const localMs = note.updatedAt ? new Date(note.updatedAt).getTime() : 0;
-          const syncedMs = note.lastSyncedAt ? new Date(note.lastSyncedAt).getTime() : 0;
-          const remoteFile = remoteByDate[dateKey];
-          const remoteMs = remoteFile ? new Date(remoteFile.modifiedTime).getTime() : 0;
-
-          const needsUpload =
-            !note.driveFileId || localMs > syncedMs + 500 || (remoteFile && localMs > remoteMs + 500);
-          if (!needsUpload) continue;
-
-          const uploaded = await uploadNoteToDriveApi(
-            token,
-            folderId,
-            dateKey,
-            note,
-            handleUnauthorized
-          );
-          nextNotes[dateKey] = {
-            ...note,
-            driveFileId: uploaded.id,
-            lastSyncedAt: uploaded.modifiedTime || new Date().toISOString(),
-          };
-          pushed++;
-        }
-
-        const summary = `${pulled} reçue(s), ${pushed} envoyée(s)`;
-        persistState((prev) => ({
-          ...prev,
-          notes: nextNotes,
-          drive: {
-            ...prev.drive,
-            lastSyncAt: new Date().toISOString(),
-            lastSyncStatus: 'success',
-            lastSyncMessage: summary,
-          },
-        }));
-        showToast(`Sync terminée · ${summary}`);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Échec de synchronisation';
-        persistState((prev) => ({
-          ...prev,
-          drive: {
-            ...prev.drive,
-            lastSyncStatus: 'error',
-            lastSyncMessage: message,
-          },
-        }));
-        showToast('Erreur de synchronisation Drive');
-      } finally {
-        setIsSyncing(false);
-        pendingDatesRef.current.clear();
-      }
-    },
-    [ensureDriveFolderId, handleUnauthorized, isSyncing, persistState, showToast]
-  );
-
   // Navigation
   const openDate = useCallback(
     (dateKey: string) => {
+      setIsTemplateMode(false);
       setActiveDate(dateKey);
       persistState((prev) => {
         if (prev.notes[dateKey]) return prev;
@@ -409,7 +120,7 @@ export default function App() {
           notes: {
             ...prev.notes,
             [dateKey]: {
-              content: defaultTemplate(dateKey),
+              content: defaultTemplate(dateKey, prev.template),
               updatedAt: new Date().toISOString(),
             },
           },
@@ -457,13 +168,7 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         setSaveLabel('Sauvegardé');
-        const valid = Boolean(tokenRef.current && Date.now() < tokenExpRef.current);
-        if (navigator.onLine && valid && stateRef.current.drive.autoSync) {
-          if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
-          pushSingleNote(activeDate, true);
-        } else {
-          showToast('Sauvegardé localement');
-        }
+        showToast('Sauvegardé localement');
       } else if (e.key === 'Escape') {
         if (settingsOpen) setSettingsOpen(false);
         else setDrawerOpen(false);
@@ -471,9 +176,18 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDate, pushSingleNote, settingsOpen, showToast, toggleMode]);
+  }, [settingsOpen, showToast, toggleMode]);
 
   const handleEditorChange = (val: string) => {
+    if (isTemplateMode) {
+      persistState((prev) => ({
+        ...prev,
+        template: val,
+        templateUpdatedAt: new Date().toISOString(),
+      }));
+      setSaveLabel('Sauvegardé');
+      return;
+    }
     persistState((prev) => ({
       ...prev,
       notes: {
@@ -486,7 +200,6 @@ export default function App() {
       },
     }));
     setSaveLabel('Sauvegardé');
-    scheduleAutoSync(activeDate);
   };
 
   const insertSnippet = (before: string, after: string) => {
@@ -502,6 +215,14 @@ export default function App() {
 
   const handleToggleTask = useCallback(
     (taskIndex: number) => {
+      if (isTemplateMode) {
+        persistState((prev) => ({
+          ...prev,
+          template: toggleCheckboxInMarkdown(prev.template || '', taskIndex),
+          templateUpdatedAt: new Date().toISOString(),
+        }));
+        return;
+      }
       persistState((prev) => {
         const existing = prev.notes[activeDate] || { content: '', updatedAt: '' };
         const updated = toggleCheckboxInMarkdown(existing.content || '', taskIndex);
@@ -517,9 +238,152 @@ export default function App() {
           },
         };
       });
-      scheduleAutoSync(activeDate);
     },
-    [activeDate, persistState, scheduleAutoSync]
+    [activeDate, isTemplateMode, persistState]
+  );
+
+  // Sauvegarde JSON (export / import)
+  const handleExportJson = useCallback(async () => {
+    const exportedAt = new Date().toISOString();
+    const json = buildBackupJson(stateRef.current);
+    const filename = `lunamd-backup-${getTodayKey()}.json`;
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const file = new File([blob], filename, { type: 'application/json' });
+
+    persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        showToast('Sauvegarde JSON exportée');
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Sauvegarde JSON exportée');
+  }, [persistState, showToast]);
+
+  const handleImportJson = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>, mode: BackupImportMode) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+
+      let parsed;
+      try {
+        const raw = await file.text();
+        parsed = parseBackupJson(raw);
+      } catch {
+        showToast('Impossible de lire le fichier JSON');
+        return;
+      }
+
+      if (!parsed) {
+        showToast('Fichier JSON invalide');
+        return;
+      }
+
+      const incomingEntries = Object.entries(parsed.notes);
+      let appliedCount = 0;
+
+      if (mode === 'replace') {
+        const nextNotes: Record<string, NoteRecord> = { ...parsed.notes };
+        appliedCount = incomingEntries.length;
+        const sortedKeys = Object.keys(nextNotes).sort((a, b) => b.localeCompare(a));
+        const nextActive =
+          nextNotes[activeDate] !== undefined
+            ? activeDate
+            : sortedKeys[0] || getTodayKey();
+        const nextTemplate =
+          parsed.template !== undefined ? parsed.template : stateRef.current.template;
+        const nextTemplateName =
+          parsed.templateName || stateRef.current.templateName || DEFAULT_TEMPLATE_NAME;
+
+        if (!nextNotes[nextActive]) {
+          nextNotes[nextActive] = {
+            content: defaultTemplate(nextActive, nextTemplate),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+
+        persistState((prev) => ({
+          ...prev,
+          notes: nextNotes,
+          template: nextTemplate,
+          templateName: nextTemplateName,
+          ...(parsed.templateUpdatedAt
+            ? { templateUpdatedAt: parsed.templateUpdatedAt }
+            : {}),
+        }));
+        setIsTemplateMode(false);
+        setActiveDate(nextActive);
+        showToast(`Sauvegarde restaurée (${appliedCount} note(s))`);
+        return;
+      }
+
+      // Mode fusion : conserve la version la plus récente pour chaque date
+      persistState((prev) => {
+        const nextNotes: Record<string, NoteRecord> = { ...prev.notes };
+        for (const [dateKey, incoming] of incomingEntries) {
+          const existing = nextNotes[dateKey];
+          if (!existing) {
+            nextNotes[dateKey] = incoming;
+            appliedCount++;
+          } else {
+            const incomingMs = new Date(incoming.updatedAt).getTime();
+            const existingMs = new Date(existing.updatedAt).getTime();
+            if (
+              !Number.isNaN(incomingMs) &&
+              (Number.isNaN(existingMs) || incomingMs > existingMs)
+            ) {
+              nextNotes[dateKey] = incoming;
+              appliedCount++;
+            }
+          }
+        }
+
+        let nextTemplate = prev.template;
+        let nextTemplateName = prev.templateName;
+        let nextTemplateUpdatedAt = prev.templateUpdatedAt;
+        if (parsed.template !== undefined && parsed.template.trim().length > 0) {
+          const localEmpty = !prev.template || !prev.template.trim();
+          const incTplMs = parsed.templateUpdatedAt
+            ? new Date(parsed.templateUpdatedAt).getTime()
+            : 0;
+          const locTplMs = prev.templateUpdatedAt
+            ? new Date(prev.templateUpdatedAt).getTime()
+            : 0;
+          if (localEmpty || incTplMs > locTplMs) {
+            nextTemplate = parsed.template;
+            nextTemplateName = parsed.templateName || prev.templateName || DEFAULT_TEMPLATE_NAME;
+            nextTemplateUpdatedAt = parsed.templateUpdatedAt || new Date().toISOString();
+          }
+        }
+
+        return {
+          ...prev,
+          notes: nextNotes,
+          template: nextTemplate,
+          templateName: nextTemplateName,
+          ...(nextTemplateUpdatedAt ? { templateUpdatedAt: nextTemplateUpdatedAt } : {}),
+        };
+      });
+
+      showToast(
+        appliedCount > 0
+          ? `${appliedCount} note(s) importée(s) / mise(s) à jour`
+          : 'Toutes les notes sont déjà à jour'
+      );
+    },
+    [activeDate, persistState, showToast]
   );
 
   // Import / Export .md
@@ -528,9 +392,14 @@ export default function App() {
     if (!files.length) return;
     const updates: Record<string, NoteRecord> = {};
     const touched: string[] = [];
+    let importedTemplate: { name: string; content: string } | null = null;
 
     for (const file of files) {
       const text = await file.text();
+      if (isTemplateFilename(file.name, stateRef.current.templateName)) {
+        importedTemplate = { name: file.name, content: text };
+        continue;
+      }
       const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
       const dateKey = match ? match[1] : activeDate;
       const existing = stateRef.current.notes[dateKey];
@@ -545,15 +414,31 @@ export default function App() {
     persistState((prev) => ({
       ...prev,
       notes: { ...prev.notes, ...updates },
+      ...(importedTemplate
+        ? {
+            templateName: importedTemplate.name,
+            template: importedTemplate.content,
+            templateUpdatedAt: new Date().toISOString(),
+          }
+        : {}),
     }));
     e.target.value = '';
-    showToast(`${files.length} fichier(s) .md importé(s)`);
-    touched.forEach((d) => scheduleAutoSync(d));
+    if (importedTemplate && touched.length === 0) {
+      showToast(`Modèle « ${importedTemplate.name} » importé`);
+    } else if (importedTemplate) {
+      showToast(`${touched.length} note(s) + modèle importés`);
+    } else {
+      showToast(`${files.length} fichier(s) .md importé(s)`);
+    }
   };
 
   const exportCurrentMd = async () => {
-    const filename = `${activeDate}.md`;
-    const content = state.notes[activeDate]?.content || '';
+    const filename = isTemplateMode
+      ? state.templateName || DEFAULT_TEMPLATE_NAME
+      : `${activeDate}.md`;
+    const content = isTemplateMode
+      ? state.template || ''
+      : state.notes[activeDate]?.content || '';
     const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
     const file = new File([blob], filename, { type: 'text/markdown' });
 
@@ -575,158 +460,59 @@ export default function App() {
     showToast(`${filename} exporté`);
   };
 
-  // Drive modal handlers
-  const handleUpdateDrive = (patch: Partial<DriveConfig>) => {
+  // Template handlers
+  const handleEditTemplate = useCallback(() => {
+    persistState((prev) => {
+      if (prev.template && prev.template.trim()) return prev;
+      return {
+        ...prev,
+        template: `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n\n## Mes tâches\n\n- [ ] \n`,
+        templateUpdatedAt: new Date().toISOString(),
+      };
+    });
+    setIsTemplateMode(true);
+    setSettingsOpen(false);
+    setDrawerOpen(false);
+  }, [persistState]);
+
+  const handleApplyTemplate = useCallback(() => {
+    const content = defaultTemplate(activeDate, stateRef.current.template);
     persistState((prev) => ({
       ...prev,
-      drive: { ...prev.drive, ...patch },
-    }));
-  };
-
-  const handleConnectToggle = () => {
-    if (isTokenValid) {
-      revokeGoogleToken(driveToken);
-      handleUnauthorized();
-      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
-      pendingDatesRef.current.clear();
-      handleUpdateDrive({ lastSyncStatus: 'idle', lastSyncMessage: '' });
-      showToast('Déconnecté de Google Drive');
-      return;
-    }
-
-    if (!navigator.onLine) {
-      showToast('Mode hors ligne : impossible de se connecter');
-      return;
-    }
-
-    requestGoogleToken(
-      GOOGLE_CLIENT_ID,
-      'drive',
-      (token, expiresAt) => {
-        setDriveToken(token);
-        setDriveTokenExpiresAt(expiresAt);
-        tokenRef.current = token;
-        tokenExpRef.current = expiresAt;
-        handleUpdateDrive({ lastSyncStatus: 'connected', lastSyncMessage: '' });
-        showToast('Connecté à Google Drive');
-        void syncNow(token);
-      },
-      (msg) => {
-        handleUpdateDrive({ lastSyncStatus: 'error', lastSyncMessage: msg });
-        showToast('Connexion Google refusée');
-      }
-    );
-  };
-
-  const handleLoadFolders = useCallback(async () => {
-    const token = tokenRef.current;
-    if (!navigator.onLine || !token || Date.now() >= tokenExpRef.current) return;
-    setIsLoadingFolders(true);
-    try {
-      const list = await listDriveFoldersApi(token, handleUnauthorized);
-      setFolders(list);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Impossible de charger les dossiers';
-      showToast(message);
-    } finally {
-      setIsLoadingFolders(false);
-    }
-  }, [handleUnauthorized, showToast]);
-
-  const handleSelectFolder = useCallback(
-    (folder: DriveFolderMeta) => {
-      const prev = stateRef.current;
-      const changed = folder.id !== prev.drive.folderId;
-      if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
-      pendingDatesRef.current.clear();
-
-      const nextNotes: Record<string, NoteRecord> = changed
-        ? Object.fromEntries(
-            Object.entries(prev.notes).map(([key, note]) => [
-              key,
-              { content: note.content, updatedAt: note.updatedAt },
-            ])
-          )
-        : prev.notes;
-
-      const nextState: LunaState = {
-        ...prev,
-        notes: nextNotes,
-        drive: {
-          ...prev.drive,
-          folderId: folder.id,
-          folderName: folder.name,
-          lastSyncStatus: 'connected',
-          lastSyncMessage: '',
+      notes: {
+        ...prev.notes,
+        [activeDate]: {
+          ...(prev.notes[activeDate] || { content: '', updatedAt: '' }),
+          content,
+          updatedAt: new Date().toISOString(),
         },
-      };
+      },
+    }));
+    setIsTemplateMode(false);
+    setSettingsOpen(false);
+    showToast(`Modèle appliqué à ${activeDate}`);
+  }, [activeDate, persistState, showToast]);
 
-      stateRef.current = nextState;
-      persistState(() => nextState);
-      setFolders((curr) =>
-        curr.some((f) => f.id === folder.id)
-          ? curr
-          : [...curr, folder].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-      );
-      showToast(`Dossier « ${folder.name} » sélectionné`);
-      if (tokenRef.current && Date.now() < tokenExpRef.current && navigator.onLine) {
-        void syncNow(tokenRef.current, folder.id);
-      }
-    },
-    [persistState, showToast, syncNow]
-  );
-
-  const handleCreateFolder = useCallback(
-    async (name: string) => {
-      const token = tokenRef.current;
-      if (!navigator.onLine || !token || Date.now() >= tokenExpRef.current) {
-        showToast('Connectez-vous avec Google');
-        return;
-      }
-      setIsCreatingFolder(true);
-      try {
-        const created = await createDriveFolderApi(token, name, handleUnauthorized);
-        setFolders((curr) =>
-          curr.some((f) => f.id === created.id)
-            ? curr
-            : [...curr, created].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-        );
-        handleSelectFolder(created);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Erreur création dossier';
-        persistState((prev) => ({
+  const handleRenameTemplate = useCallback(
+    (newName: string) => {
+      const cleaned = newName.trim() || DEFAULT_TEMPLATE_NAME;
+      persistState((prev) => {
+        if (cleaned === prev.templateName) return prev;
+        return {
           ...prev,
-          drive: { ...prev.drive, lastSyncStatus: 'error', lastSyncMessage: message },
-        }));
-        showToast(message);
-      } finally {
-        setIsCreatingFolder(false);
-      }
+          templateName: cleaned,
+        };
+      });
+      showToast(`Modèle renommé en « ${cleaned} »`);
     },
-    [handleSelectFolder, handleUnauthorized, persistState, showToast]
+    [persistState, showToast]
   );
-
-  const handleOpenPicker = useCallback(() => {
-    const token = tokenRef.current;
-    if (!navigator.onLine || !token || Date.now() >= tokenExpRef.current) {
-      showToast('Connectez-vous avec Google');
-      return;
-    }
-    openDriveFolderPicker(
-      token,
-      (folder) => handleSelectFolder(folder),
-      (msg) => {
-        persistState((prev) => ({
-          ...prev,
-          drive: { ...prev.drive, lastSyncStatus: 'error', lastSyncMessage: msg },
-        }));
-        showToast(msg);
-      }
-    );
-  }, [handleSelectFolder, persistState, showToast]);
 
   // Reading view content parsing & DOM enhancement
-  const activeNoteContent = state.notes[activeDate]?.content || '';
+  const activeTemplateName = state.templateName || DEFAULT_TEMPLATE_NAME;
+  const activeNoteContent = isTemplateMode
+    ? state.template || ''
+    : state.notes[activeDate]?.content || '';
   const { props: yamlProps, body: markdownBody } = useMemo(
     () => parseFrontmatter(activeNoteContent),
     [activeNoteContent]
@@ -778,6 +564,7 @@ export default function App() {
 
   // Sidebar grouped by year
   const todayKey = getTodayKey();
+  const notesCount = useMemo(() => Object.keys(state.notes).length, [state.notes]);
   const groupedNotes = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     const keys = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
@@ -801,23 +588,6 @@ export default function App() {
       .sort((a, b) => b.localeCompare(a))
       .map((year) => ({ year, keys: grouped[year] }));
   }, [searchQuery, state.notes]);
-
-  // Compact sidebar sync icon & tooltip
-  let sbSyncIcon = <Cloud className="w-4 h-4" />;
-  let sbSyncLabel = 'Local';
-  if (isSyncing) {
-    sbSyncIcon = <RefreshCw className="w-4 h-4 text-emerald-500 animate-spin" />;
-    sbSyncLabel = 'Synchro…';
-  } else if (!isOnline) {
-    sbSyncIcon = <WifiOff className="w-4 h-4 text-amber-500" />;
-    sbSyncLabel = 'Hors ligne';
-  } else if (state.drive.lastSyncStatus === 'error' && state.drive.lastSyncMessage) {
-    sbSyncIcon = <AlertCircle className="w-4 h-4 text-rose-500" />;
-    sbSyncLabel = 'Erreur';
-  } else if (isTokenValid) {
-    sbSyncIcon = <CloudCheck className="w-4 h-4 text-emerald-500" />;
-    sbSyncLabel = state.drive.lastSyncAt ? formatTimeFR(state.drive.lastSyncAt) : 'Prêt';
-  }
 
   const propEntries = Object.entries(yamlProps);
 
@@ -913,7 +683,7 @@ export default function App() {
                 </div>
                 <div className="space-y-0.5">
                   {keys.map((key) => {
-                    const isActive = key === activeDate;
+                    const isActive = !isTemplateMode && key === activeDate;
                     return (
                       <button
                         key={key}
@@ -943,7 +713,7 @@ export default function App() {
           )}
         </div>
 
-        {/* Pied de barre latérale minimal : icône Paramètres & icône statut synchro */}
+        {/* Pied de barre latérale minimal : uniquement la roue crantée */}
         <div className="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
           <button
             type="button"
@@ -951,12 +721,11 @@ export default function App() {
               setSettingsOpen(true);
               setDrawerOpen(false);
             }}
-            title={`Paramètres · ${sbSyncLabel} (Cmd+,)`}
-            aria-label={`Paramètres (${sbSyncLabel})`}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition"
+            title="Paramètres (Cmd+,)"
+            aria-label="Paramètres"
+            className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition"
           >
             <Settings className="w-4 h-4" />
-            <span className="inline-flex items-center justify-center">{sbSyncIcon}</span>
           </button>
         </div>
       </aside>
@@ -989,7 +758,7 @@ export default function App() {
               className="px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition min-w-0"
             >
               <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                {activeDate}.md
+                {isTemplateMode ? activeTemplateName : `${activeDate}.md`}
               </span>
             </button>
             <button
@@ -1031,7 +800,7 @@ export default function App() {
             <div className="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8">
               <div className="max-w-2xl mx-auto pb-8">
                 <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">
-                  {activeDate}
+                  {isTemplateMode ? activeTemplateName : activeDate}
                 </h1>
                 {propEntries.length > 0 && (
                   <div className="luna-properties">
@@ -1080,7 +849,11 @@ export default function App() {
               spellCheck
               value={activeNoteContent}
               onChange={(e) => handleEditorChange(e.target.value)}
-              placeholder={`---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`}
+              placeholder={
+                isTemplateMode
+                  ? `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n`
+                  : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
+              }
               className="w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400/50 overflow-y-auto"
             />
           )}
@@ -1144,26 +917,22 @@ export default function App() {
         )}
       </main>
 
-      {/* Modale Paramètres & Google Drive */}
+      {/* Modale Paramètres */}
       <SettingsModal
         open={settingsOpen}
         darkMode={state.darkMode}
-        drive={state.drive}
-        isConnected={isTokenValid}
-        isOnline={isOnline}
-        isSyncing={isSyncing}
-        folders={folders}
-        isLoadingFolders={isLoadingFolders}
-        isCreatingFolder={isCreatingFolder}
+        notesCount={notesCount}
+        lastBackupAt={state.lastBackupAt}
+        templateName={activeTemplateName}
+        hasCustomTemplate={Boolean(state.template && state.template.trim())}
+        activeDate={activeDate}
         onClose={() => setSettingsOpen(false)}
         onToggleTheme={() => persistState((prev) => ({ ...prev, darkMode: !prev.darkMode }))}
-        onUpdateDrive={handleUpdateDrive}
-        onConnectToggle={handleConnectToggle}
-        onSyncNow={() => void syncNow()}
-        onLoadFolders={() => void handleLoadFolders()}
-        onSelectFolder={handleSelectFolder}
-        onCreateFolder={handleCreateFolder}
-        onOpenPicker={handleOpenPicker}
+        onExportJson={() => void handleExportJson()}
+        onImportJson={(e, mode) => void handleImportJson(e, mode)}
+        onEditTemplate={handleEditTemplate}
+        onApplyTemplate={handleApplyTemplate}
+        onRenameTemplate={handleRenameTemplate}
         onImportMd={handleImportMd}
         onExportMd={exportCurrentMd}
       />

@@ -10,17 +10,15 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="LunaMD" />
     <title>LunaMD</title>
-    <meta name="description" content="Application de notes quotidiennes Markdown mobile-first avec glassmorphisme et synchronisation Google Drive." />
+    <meta name="description" content="Application de notes quotidiennes Markdown mobile-first avec glassmorphisme et sauvegarde JSON locale." />
     <meta property="og:title" content="LunaMD" />
-    <meta property="og:description" content="Application de notes quotidiennes Markdown mobile-first avec glassmorphisme et synchronisation Google Drive." />
+    <meta property="og:description" content="Application de notes quotidiennes Markdown mobile-first avec glassmorphisme et sauvegarde JSON locale." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="https://apis.google.com/js/api.js" async defer></script>
   </head>
   <body>
     <div id="root"></div>
@@ -43,7 +41,7 @@
           var target = e.target;
           if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
             var src = target.src || target.href || '';
-            if (src && (src.indexOf('gsi/client') !== -1 || src.indexOf('apis.google.com') !== -1 || src.indexOf('fonts.google') !== -1)) {
+            if (src && src.indexOf('fonts.google') !== -1) {
               return;
             }
             showBootError('Fichier introuvable : ' + (src || target.tagName));
