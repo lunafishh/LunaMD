@@ -292,7 +292,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Origine : <span className="font-mono select-all text-slate-700 dark:text-slate-200">{origin}</span>
               </span>
               <a
-                href="/lunamd-v1.2.html"
+                href="./lunamd-v1.2.html"
                 download="LunaMD-v1.2.html"
                 className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap flex-shrink-0"
               >

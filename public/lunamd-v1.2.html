@@ -795,7 +795,7 @@
         }
 
         // --- INIT ---
-        window.onload = function() {
+        function initLunaMD() {
             loadState();
             applyTheme();
             syncSettingsInputsFromState();
@@ -846,7 +846,13 @@
             window.addEventListener('offline', () => {
                 updateSyncUI();
             });
-        };
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initLunaMD);
+        } else {
+            initLunaMD();
+        }
 
         function loadState() {
             const defaultDrive = { ...state.drive };
@@ -1091,8 +1097,10 @@
             }
 
             const bodyEl = document.getElementById('luna-body');
-            const parsedHtml = window.marked ? marked.parse(body || '', { gfm: true, breaks: true }) : escapeHtml(body).replace(/\n/g, '<br>');
-            bodyEl.innerHTML = sanitizeHtml(parsedHtml);
+            const parsedHtml = (window.marked && typeof marked.parse === 'function')
+                ? marked.parse(body || '', { gfm: true, breaks: true, async: false })
+                : escapeHtml(body).replace(/\n/g, '<br>');
+            bodyEl.innerHTML = sanitizeHtml(String(parsedHtml));
             highlightInlineTags(bodyEl);
 
             let taskIdx = 0;
