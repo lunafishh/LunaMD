@@ -13,7 +13,6 @@ import {
   Pencil,
   Search,
   Settings,
-  Share2,
   Sun,
   Tag,
   X,
@@ -810,15 +809,6 @@ export default function App() {
             >
               {isEditing ? <BookOpen className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
               <span>{isEditing ? 'Lire' : 'Éditer'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={exportCurrentMd}
-              title="Exporter / Partager .md"
-              aria-label="Exporter ou partager"
-              className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition"
-            >
-              <Share2 className="w-4 h-4" />
             </button>
           </div>
         </header>
