@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#F3F6FA" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0B0F17" media="(prefers-color-scheme: dark)">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="LunaMD">
+    <title>LunaMD</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Marked.js pour le rendu Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Google Identity Services (OAuth 2.0 client-side) -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Manrope', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', '-apple-system', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+                    },
+                    colors: {
+                        zen: {
+                            bg: '#F3F6FA',
+                            text: '#0F172A',
+                            muted: '#5B677B',
+                            accent: '#22C55E',
+                            darkBg: '#0B0F17',
+                            darkText: '#F1F5F9',
+                            darkMuted: '#94A3B8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        html, body {
+            height: 100dvh;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .safe-pt { padding-top: env(safe-area-inset-top, 0px); }
+        .safe-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+        /* Gradients ambiants fluides (GPU compositor-only) */
+        .ambient-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            pointer-events: none;
+            background: #F3F6FA;
+            transition: background-color 0.35s ease;
+        }
+        .dark .ambient-bg {
+            background: #0B0F17;
+        }
+        .ambient-orb {
+            position: absolute;
+            border-radius: 9999px;
+            filter: blur(88px);
+            will-change: transform;
+            transform: translate3d(0, 0, 0);
+        }
+        .orb-1 {
+            width: 48vw;
+            height: 48vw;
+            min-width: 320px;
+            min-height: 320px;
+            top: -14vw;
+            left: -10vw;
+            background: radial-gradient(circle, rgba(52, 211, 153, 0.24) 0%, rgba(52, 211, 153, 0) 70%);
+            animation: driftOne 22s ease-in-out infinite alternate;
+        }
+        .orb-2 {
+            width: 52vw;
+            height: 52vw;
+            min-width: 340px;
+            min-height: 340px;
+            bottom: -18vw;
+            right: -12vw;
+            background: radial-gradient(circle, rgba(129, 140, 248, 0.20) 0%, rgba(129, 140, 248, 0) 70%);
+            animation: driftTwo 26s ease-in-out infinite alternate;
+        }
+        .orb-3 {
+            width: 42vw;
+            height: 42vw;
+            min-width: 280px;
+            min-height: 280px;
+            top: 28%;
+            right: 18%;
+            background: radial-gradient(circle, rgba(125, 211, 252, 0.20) 0%, rgba(125, 211, 252, 0) 72%);
+            animation: driftThree 28s ease-in-out infinite alternate;
+        }
+        .dark .orb-1 {
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.20) 0%, rgba(16, 185, 129, 0) 70%);
+        }
+        .dark .orb-2 {
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.19) 0%, rgba(99, 102, 241, 0) 70%);
+        }
+        .dark .orb-3 {
+            background: radial-gradient(circle, rgba(14, 165, 233, 0.13) 0%, rgba(14, 165, 233, 0) 72%);
+        }
+        @keyframes driftOne {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            100% { transform: translate3d(6vw, 5vh, 0) scale(1.08); }
+        }
+        @keyframes driftTwo {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            100% { transform: translate3d(-5vw, -6vh, 0) scale(1.06); }
+        }
+        @keyframes driftThree {
+            0% { transform: translate3d(0, 0, 0) scale(1); }
+            100% { transform: translate3d(-4vw, 5vh, 0) scale(0.95); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ambient-orb { animation: none; }
+        }
+
+        /* Surfaces Glassmorphisme */
+        .glass-sidebar {
+            background: rgba(255, 255, 255, 0.62);
+            backdrop-filter: blur(22px) saturate(160%);
+            -webkit-backdrop-filter: blur(22px) saturate(160%);
+            border-right: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .dark .glass-sidebar {
+            background: rgba(15, 23, 42, 0.58);
+            border-right: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .glass-header {
+            background: rgba(255, 255, 255, 0.60);
+            backdrop-filter: blur(20px) saturate(160%);
+            -webkit-backdrop-filter: blur(20px) saturate(160%);
+            border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .dark .glass-header {
+            background: rgba(15, 23, 42, 0.54);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .glass-toolbar {
+            background: rgba(255, 255, 255, 0.66);
+            backdrop-filter: blur(20px) saturate(160%);
+            -webkit-backdrop-filter: blur(20px) saturate(160%);
+            border-top: 1px solid rgba(15, 23, 42, 0.08);
+        }
+        .dark .glass-toolbar {
+            background: rgba(15, 23, 42, 0.60);
+            border-top: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .glass-note-active {
+            background: rgba(255, 255, 255, 0.80);
+            backdrop-filter: blur(12px) saturate(150%);
+            -webkit-backdrop-filter: blur(12px) saturate(150%);
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.12);
+        }
+        .dark .glass-note-active {
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.45);
+        }
+
+        .glass-chip-btn {
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(15, 23, 42, 0.09);
+        }
+        .dark .glass-chip-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+        }
+
+        .glass-modal {
+            background: rgba(255, 255, 255, 0.84);
+            backdrop-filter: blur(28px) saturate(175%);
+            -webkit-backdrop-filter: blur(28px) saturate(175%);
+            border: 1px solid rgba(255, 255, 255, 0.75);
+            box-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.28);
+        }
+        .dark .glass-modal {
+            background: rgba(15, 23, 42, 0.80);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 28px 70px -16px rgba(0, 0, 0, 0.65);
+        }
+
+        .glass-toast {
+            background: rgba(255, 255, 255, 0.82);
+            color: #0F172A;
+            backdrop-filter: blur(18px) saturate(160%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            border: 1px solid rgba(15, 23, 42, 0.10);
+            box-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.22);
+        }
+        .dark .glass-toast {
+            background: rgba(15, 23, 42, 0.78);
+            color: #F8FAFC;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.55);
+        }
+
+        #md-editor {
+            outline: none;
+            resize: none;
+            line-height: 1.7;
+            tab-size: 2;
+        }
+
+        /* Propriétés YAML */
+        .luna-properties {
+            background: rgba(255, 255, 255, 0.58);
+            backdrop-filter: blur(16px) saturate(150%);
+            -webkit-backdrop-filter: blur(16px) saturate(150%);
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 14px;
+            padding: 10px 14px;
+            margin-bottom: 1.5rem;
+            font-size: 0.875rem;
+            box-shadow: 0 4px 20px -12px rgba(15, 23, 42, 0.12);
+        }
+        .dark .luna-properties {
+            background: rgba(255, 255, 255, 0.055);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            box-shadow: 0 6px 24px -12px rgba(0, 0, 0, 0.45);
+        }
+        .luna-prop-row {
+            display: grid;
+            grid-template-columns: 112px 1fr;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 0;
+        }
+        .luna-prop-row + .luna-prop-row {
+            border-top: 1px solid rgba(15, 23, 42, 0.05);
+        }
+        .dark .luna-prop-row + .luna-prop-row {
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .luna-prop-key {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #5B677B;
+            font-weight: 500;
+        }
+        .dark .luna-prop-key {
+            color: #94A3B8;
+        }
+        .luna-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 10px;
+            border-radius: 9999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            background: rgba(22, 163, 74, 0.13);
+            color: #15803D;
+            margin-right: 4px;
+            margin-bottom: 2px;
+        }
+        .dark .luna-tag {
+            background: rgba(34, 197, 94, 0.18);
+            color: #4ADE80;
+        }
+
+        /* Contenu Markdown */
+        #luna-body h1 {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 700;
+            font-size: 1.55rem;
+            letter-spacing: -0.025em;
+            margin: 1.5rem 0 0.85rem;
+            line-height: 1.25;
+            text-wrap: balance;
+        }
+        #luna-body h2 {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 700;
+            font-size: 1.22rem;
+            letter-spacing: -0.02em;
+            margin: 1.35rem 0 0.65rem;
+            line-height: 1.3;
+        }
+        #luna-body h3 {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 600;
+            font-size: 1.04rem;
+            margin: 1.1rem 0 0.5rem;
+        }
+        #luna-body p {
+            margin-bottom: 0.72rem;
+            line-height: 1.65;
+        }
+        #luna-body ul {
+            list-style-type: disc;
+            padding-left: 1.4rem;
+            margin-bottom: 0.8rem;
+        }
+        #luna-body ol {
+            list-style-type: decimal;
+            padding-left: 1.4rem;
+            margin-bottom: 0.8rem;
+        }
+        #luna-body ul.luna-task-list {
+            list-style: none;
+            padding-left: 0;
+        }
+        #luna-body li.luna-task-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 6px 0;
+            line-height: 1.5;
+        }
+        .luna-checkbox {
+            width: 20px;
+            height: 20px;
+            margin-top: 2px;
+            border-radius: 9999px;
+            border: 1.7px solid rgba(100, 116, 139, 0.55);
+            background: rgba(255, 255, 255, 0.45);
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+        }
+        .dark .luna-checkbox {
+            background: rgba(255, 255, 255, 0.04);
+            border-color: rgba(148, 163, 184, 0.50);
+        }
+        .luna-checkbox:active {
+            transform: scale(0.9);
+        }
+        .luna-checkbox.checked {
+            background: #22C55E;
+            border-color: #22C55E;
+            color: #0B0F17;
+        }
+        .luna-task-done {
+            text-decoration: line-through;
+            opacity: 0.54;
+        }
+        #luna-body a {
+            color: #15803D;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        .dark #luna-body a {
+            color: #4ADE80;
+        }
+        #luna-body a:hover {
+            text-decoration: underline;
+        }
+        #luna-body a::after {
+            content: ' ↗';
+            font-size: 0.8em;
+            opacity: 0.7;
+        }
+        #luna-body blockquote {
+            background: rgba(34, 197, 94, 0.07);
+            border: 1px solid rgba(34, 197, 94, 0.18);
+            padding: 0.75rem 1rem;
+            border-radius: 12px;
+            margin: 0.9rem 0;
+        }
+        #luna-body code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85em;
+            background: rgba(100, 116, 139, 0.13);
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+        #luna-body pre {
+            background: rgba(15, 23, 42, 0.06);
+            border: 1px solid rgba(15, 23, 42, 0.07);
+            padding: 0.9rem;
+            border-radius: 12px;
+            overflow-x: auto;
+            margin: 0.9rem 0;
+        }
+        .dark #luna-body pre {
+            background: rgba(255, 255, 255, 0.055);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        #luna-body pre code { background: transparent; padding: 0; }
+        #luna-body hr {
+            border: none;
+            border-top: 1px solid rgba(100, 116, 139, 0.24);
+            margin: 1.25rem 0;
+        }
+
+        /* Toggle switch */
+        .switch-track {
+            width: 40px;
+            height: 22px;
+            border-radius: 9999px;
+            background: rgba(100, 116, 139, 0.32);
+            position: relative;
+            transition: background-color 0.18s ease;
+            flex-shrink: 0;
+        }
+        .switch-track.on {
+            background: #22C55E;
+        }
+        .switch-thumb {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 9999px;
+            background: #FFFFFF;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+            transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .switch-track.on .switch-thumb {
+            transform: translateX(18px);
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-slow {
+            animation: spin 1s linear infinite;
+        }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.28); border-radius: 9999px; }
+    </style>
+</head>
+<body class="text-zen-text dark:text-zen-darkText flex transition-colors duration-200 relative">
+
+    <!-- ARRIÈRE-PLAN GRADIENTS AMBIANTS FLUIDES -->
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="ambient-orb orb-3"></div>
+    </div>
+
+    <!-- BACKDROP MOBILE -->
+    <div id="drawer-backdrop" onclick="closeDrawer()" class="hidden fixed inset-0 bg-black/45 backdrop-blur-[3px] z-30 md:hidden"></div>
+
+    <!-- SIDEBAR / TIROIR MOBILE -->
+    <aside id="sidebar" class="glass-sidebar fixed md:static inset-y-0 left-0 z-40 w-72 -translate-x-full md:translate-x-0 flex flex-col transition-transform duration-200 ease-out safe-pt safe-pb">
+        <!-- En-tête épuré : nom seul sans icône ni sous-titre -->
+        <div class="px-4 pt-4 pb-3 flex items-center justify-between">
+            <h1 class="font-display font-bold text-base tracking-tight leading-none whitespace-nowrap">LunaMD</h1>
+            <div class="flex items-center gap-1">
+                <button onclick="toggleTheme()" title="Clair / Sombre" aria-label="Changer le thème" class="w-10 h-10 md:w-9 md:h-9 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
+                    <i id="theme-icon" class="ph ph-moon text-base"></i>
+                </button>
+                <button onclick="closeDrawer()" aria-label="Fermer le menu" class="md:hidden w-10 h-10 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:bg-black/5 dark:hover:bg-white/10">
+                    <i class="ph-bold ph-x text-base"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bouton Aujourd'hui -->
+        <div class="px-3 pb-2">
+            <button onclick="goToToday(); closeDrawer();" class="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zen-accent text-slate-950 text-xs font-bold shadow-sm active:scale-[0.98] transition whitespace-nowrap">
+                <i class="ph-bold ph-calendar-dot text-sm"></i>
+                <span id="sidebar-today-label" class="truncate">Aujourd'hui</span>
+            </button>
+        </div>
+
+        <!-- Recherche -->
+        <div class="px-3 pb-2.5">
+            <div class="relative flex items-center">
+                <i class="ph ph-magnifying-glass absolute left-3 text-zen-muted dark:text-zen-darkMuted text-sm"></i>
+                <input type="text" id="search-input" oninput="renderNotesList()" placeholder="Chercher date, tag, texte..."
+                    class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-zen-accent/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-zen-muted/80 dark:placeholder:text-zen-darkMuted/80">
+            </div>
+        </div>
+
+        <!-- Liste des notes catégorisée par année -->
+        <div id="notes-list" class="flex-1 overflow-y-auto px-2.5 py-1 space-y-3"></div>
+
+        <!-- Import / Export .md + Paramètres -->
+        <div class="p-3 border-t border-black/[0.07] dark:border-white/[0.09] space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+                <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-semibold cursor-pointer active:scale-[0.98] transition whitespace-nowrap">
+                    <i class="ph-bold ph-upload-simple text-zen-accent"></i>
+                    <span>Importer .md</span>
+                    <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
+                </label>
+                <button onclick="exportCurrentMd()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-semibold active:scale-[0.98] transition whitespace-nowrap">
+                    <i class="ph-bold ph-export text-zen-accent"></i>
+                    <span>Exporter .md</span>
+                </button>
+            </div>
+            <button onclick="openSettingsModal(); closeDrawer();" title="Paramètres et Google Drive (Cmd+,)" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition">
+                <span class="flex items-center gap-2 whitespace-nowrap">
+                    <i class="ph ph-gear text-sm"></i>
+                    <span>Paramètres</span>
+                </span>
+                <span id="sidebar-sync-indicator" class="inline-flex items-center gap-1 text-[11px] truncate">
+                    <i id="sidebar-sync-icon" class="ph ph-cloud text-xs"></i>
+                    <span id="sidebar-sync-label">Local</span>
+                </span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- ESPACE PRINCIPAL -->
+    <main class="relative z-10 flex-1 flex flex-col overflow-hidden safe-pt safe-pb">
+
+        <!-- BARRE SUPÉRIEURE GLASSMORPHIQUE -->
+        <header class="glass-header flex items-center justify-between gap-2 px-3 py-2">
+            <div class="flex items-center gap-1 min-w-0">
+                <button onclick="openDrawer()" title="Liste des notes" aria-label="Ouvrir la liste des notes" class="md:hidden w-10 h-10 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition flex-shrink-0">
+                    <i class="ph-bold ph-list text-lg"></i>
+                </button>
+                <button onclick="shiftDay(-1)" title="Jour précédent" aria-label="Jour précédent" class="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-zen-muted dark:text-zen-darkMuted transition flex-shrink-0">
+                    <i class="ph-bold ph-caret-left text-base"></i>
+                </button>
+                <button onclick="goToToday()" class="px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition min-w-0">
+                    <span id="header-filename" class="font-mono text-xs font-semibold text-zen-muted dark:text-zen-darkMuted tabular-nums whitespace-nowrap">2026-12-20.md</span>
+                </button>
+                <button onclick="shiftDay(1)" title="Jour suivant" aria-label="Jour suivant" class="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-zen-muted dark:text-zen-darkMuted transition flex-shrink-0">
+                    <i class="ph-bold ph-caret-right text-base"></i>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-1 flex-shrink-0">
+                <!-- Toggle Lecture / Édition (Cmd+E / Ctrl+E) -->
+                <button id="mode-toggle-btn" onclick="toggleMode()" title="Basculer Lecture / Édition (Cmd+E)" class="glass-chip-btn h-9 px-3 flex items-center gap-1.5 rounded-xl text-xs font-semibold transition active:scale-95 whitespace-nowrap">
+                    <i id="mode-icon" class="ph-bold ph-pencil-simple text-sm"></i>
+                    <span id="mode-label">Éditer</span>
+                </button>
+                <button onclick="exportCurrentMd()" title="Exporter / Partager .md" aria-label="Exporter ou partager" class="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-zen-muted dark:text-zen-darkMuted transition">
+                    <i class="ph-bold ph-share-network text-base"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- ZONE DE CONTENU -->
+        <div class="flex-1 relative overflow-hidden">
+            <!-- VUE LECTURE (ACTIVE PAR DÉFAUT) -->
+            <div id="luna-view" class="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8">
+                <div class="max-w-2xl mx-auto pb-8">
+                    <h1 id="luna-title" class="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">2026-12-20</h1>
+                    <div id="luna-properties-container"></div>
+                    <div id="luna-body"></div>
+                </div>
+            </div>
+
+            <!-- VUE ÉDITION MARKDOWN BRUT -->
+            <textarea id="md-editor" spellcheck="true" oninput="handleEditorInput()" placeholder="---&#10;date: 2026-12-20&#10;tags:&#10;  - daily&#10;---&#10;&#10;# Dimanche 20 Décembre 2026&#10;"
+                class="hidden w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-zen-text dark:text-zen-darkText placeholder:text-zen-muted/45 dark:placeholder:text-zen-darkMuted/45 overflow-y-auto"></textarea>
+        </div>
+
+        <!-- TOOLBAR D'ÉDITION GLASSMORPHIQUE -->
+        <footer id="edit-toolbar" class="glass-toolbar hidden items-center justify-between gap-1 px-2.5 py-2 overflow-x-auto">
+            <div class="flex items-center gap-1.5">
+                <button onclick="insertSnippet('# ', '')" class="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-display font-extrabold active:scale-95 transition">H1</button>
+                <button onclick="insertSnippet('## ', '')" class="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-display font-bold active:scale-95 transition">H2</button>
+                <button onclick="insertSnippet('**', '**')" aria-label="Gras" class="glass-chip-btn h-9 w-9 flex items-center justify-center rounded-lg active:scale-95 transition"><i class="ph-bold ph-text-b text-sm"></i></button>
+                <button onclick="insertSnippet('- [ ] ', '')" aria-label="Tâche" class="glass-chip-btn h-9 w-9 flex items-center justify-center rounded-lg active:scale-95 transition"><i class="ph-bold ph-check-circle text-sm"></i></button>
+                <button onclick="insertSnippet('- ', '')" aria-label="Liste" class="glass-chip-btn h-9 w-9 flex items-center justify-center rounded-lg active:scale-95 transition"><i class="ph-bold ph-list-bullets text-sm"></i></button>
+                <button onclick="insertSnippet('#', '')" class="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-mono font-bold active:scale-95 transition">#tag</button>
+            </div>
+            <span id="save-status" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted px-2 flex-shrink-0 whitespace-nowrap">Sauvegardé</span>
+        </footer>
+    </main>
+
+    <!-- MODALE PARAMÈTRES (GLASSMORPHIQUE) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div onclick="closeSettingsModal()" class="absolute inset-0 bg-black/45 backdrop-blur-sm"></div>
+        <div class="glass-modal relative w-full max-w-lg max-h-[88dvh] flex flex-col rounded-2xl overflow-hidden">
+            <!-- En-tête modale -->
+            <div class="px-5 py-4 border-b border-black/[0.07] dark:border-white/[0.09] flex items-center justify-between gap-3">
+                <h2 id="settings-title" class="font-display font-bold text-base tracking-tight">Paramètres</h2>
+                <button onclick="closeSettingsModal()" aria-label="Fermer les paramètres" class="w-9 h-9 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
+                    <i class="ph-bold ph-x text-base"></i>
+                </button>
+            </div>
+
+            <!-- Corps scrollable -->
+            <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+                <!-- Apparence rapide -->
+                <div class="flex items-center justify-between gap-3 pb-4 border-b border-black/[0.07] dark:border-white/[0.09]">
+                    <div>
+                        <p class="text-sm font-semibold">Thème sombre</p>
+                        <p class="text-xs text-zen-muted dark:text-zen-darkMuted">Adaptation du contraste et des gradients ambiants</p>
+                    </div>
+                    <button type="button" onclick="toggleTheme()" id="theme-switch" role="switch" aria-checked="true" aria-label="Activer le thème sombre" class="switch-track on">
+                        <span class="switch-thumb"></span>
+                    </button>
+                </div>
+
+                <!-- Section Google Drive -->
+                <section class="space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                            <i class="ph-bold ph-google-drive-logo text-zen-accent text-base"></i>
+                            <span>Google Drive</span>
+                        </h3>
+                        <span id="modal-sync-badge" class="inline-flex items-center gap-1.5 text-xs font-medium text-zen-muted dark:text-zen-darkMuted">
+                            <i id="modal-sync-icon" class="ph ph-cloud-slash text-sm"></i>
+                            <span id="modal-sync-text">Non connecté</span>
+                        </span>
+                    </div>
+
+                    <!-- Détail statut synchro -->
+                    <div id="sync-status-box" class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed">
+                        <p id="sync-status-detail" class="text-zen-muted dark:text-zen-darkMuted">Hors ligne ou non connecté : vos notes restent sauvegardées localement sur cet appareil.</p>
+                    </div>
+
+                    <!-- Client ID Google Cloud -->
+                    <div class="space-y-1.5">
+                        <label for="drive-client-id" class="block text-xs font-semibold">Client ID Google Cloud</label>
+                        <input id="drive-client-id" type="text" autocomplete="off" spellcheck="false"
+                            oninput="saveDriveConfigFromInputs()"
+                            placeholder="123456789-abc.apps.googleusercontent.com"
+                            class="w-full px-3 py-2.5 text-xs font-mono rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                    </div>
+
+                    <!-- Scope OAuth -->
+                    <div class="space-y-1.5">
+                        <label for="drive-scope-mode" class="block text-xs font-semibold">Portée d'accès (scope)</label>
+                        <select id="drive-scope-mode" onchange="handleScopeChange()"
+                            class="w-full px-3 py-2.5 text-xs rounded-xl bg-white/70 dark:bg-slate-900/70 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                            <option value="drive.file">drive.file — Restreint aux fichiers LunaMD (recommandé)</option>
+                            <option value="drive">drive — Accès complet (pour un dossier déjà existant)</option>
+                        </select>
+                        <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-snug">
+                            Avec <span class="font-mono">drive.file</span>, créez le dossier depuis LunaMD ci-dessous. Pour un dossier déjà créé manuellement dans Drive, sélectionnez <span class="font-mono">drive</span>.
+                        </p>
+                    </div>
+
+                    <!-- Dossier unique cible -->
+                    <div class="space-y-2">
+                        <label for="drive-folder-id" class="block text-xs font-semibold">Dossier unique cible (folderId)</label>
+                        <div class="flex gap-2">
+                            <input id="drive-folder-id" type="text" autocomplete="off" spellcheck="false"
+                                oninput="saveDriveConfigFromInputs()"
+                                placeholder="Ex. 1AbCdeFgHiJkLmNoPqRsTuVwXyZ"
+                                class="flex-1 min-w-0 px-3 py-2.5 text-xs font-mono rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                            <button type="button" onclick="copyFolderId()" title="Copier folderId" aria-label="Copier folderId" class="glass-chip-btn px-3 rounded-xl text-xs hover:bg-black/5 dark:hover:bg-white/10 transition flex-shrink-0">
+                                <i class="ph ph-copy text-sm"></i>
+                            </button>
+                        </div>
+                        <div class="flex gap-2">
+                            <input id="drive-folder-name" type="text" autocomplete="off"
+                                oninput="saveDriveConfigFromInputs()"
+                                placeholder="Notes quotidienne"
+                                class="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                            <button type="button" id="btn-create-folder" onclick="createDriveFolder()" class="glass-chip-btn px-3 py-2 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap flex items-center gap-1.5 flex-shrink-0">
+                                <i class="ph-bold ph-folder-plus text-zen-accent text-sm"></i>
+                                <span>Créer le dossier</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Actions connexion & synchronisation -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <button type="button" id="btn-drive-auth" onclick="handleDriveAuthClick()" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-white text-slate-900 border border-black/10 shadow-sm hover:bg-slate-50 active:scale-[0.98] transition flex items-center justify-center gap-2 whitespace-nowrap">
+                            <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+                                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                            </svg>
+                            <span id="btn-drive-auth-label">Se connecter à Google</span>
+                        </button>
+                        <button type="button" id="btn-sync-now" onclick="syncNow()" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50">
+                            <i id="sync-now-icon" class="ph-bold ph-arrows-clockwise text-sm"></i>
+                            <span id="sync-now-label">Synchroniser maintenant</span>
+                        </button>
+                    </div>
+
+                    <!-- Toggle Synchro automatique -->
+                    <div class="flex items-center justify-between gap-3 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                        <div>
+                            <p class="text-xs font-semibold">Synchro automatique</p>
+                            <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted">Envoie la note sur Drive ~1,5 s après modification ou tâche cochée</p>
+                        </div>
+                        <button type="button" id="auto-sync-switch" onclick="toggleAutoSync()" role="switch" aria-checked="true" aria-label="Activer la synchronisation automatique" class="switch-track on">
+                            <span class="switch-thumb"></span>
+                        </button>
+                    </div>
+
+                    <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted pt-1">
+                        Origine actuelle à autoriser dans Google Cloud : <span id="current-origin-display" class="font-mono select-all text-zen-text dark:text-zen-darkText"></span>
+                    </p>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast-container" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm"></div>
+
+    <script>
+        const STORAGE_KEY = 'lunamd_v1_data';
+        const DRIVE_SCOPES = {
+            'drive.file': 'https://www.googleapis.com/auth/drive.file',
+            'drive': 'https://www.googleapis.com/auth/drive'
+        };
+        const AUTO_SYNC_DEBOUNCE_MS = 1500;
+
+        let state = {
+            notes: {},
+            darkMode: true,
+            drive: {
+                clientId: '',
+                folderId: '',
+                folderName: 'Notes quotidienne',
+                scopeMode: 'drive.file',
+                autoSync: true,
+                lastSyncAt: null,
+                lastSyncStatus: 'idle',
+                lastSyncMessage: ''
+            }
+        };
+
+        let activeDate = getTodayKey();
+        let isEditing = false;
+
+        // Token OAuth conservé strictement en mémoire (jamais en localStorage/sessionStorage)
+        let driveAccessToken = null;
+        let driveTokenExpiresAt = 0;
+        let tokenClient = null;
+        let tokenClientKey = '';
+        let isSyncing = false;
+        let autoSyncTimer = null;
+        let pendingPushDates = new Set();
+
+        // --- DATES ---
+        function formatDateKey(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function getTodayKey() {
+            return formatDateKey(new Date());
+        }
+
+        function parseDateKey(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function formatFrenchLongDate(key) {
+            const d = parseDateKey(key);
+            const str = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            return str.charAt(0).toUpperCase() + str.slice(1);
+        }
+
+        function formatSidebarDate(key) {
+            const d = parseDateKey(key);
+            return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+        }
+
+        function formatShortFR(key) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return key;
+            const [y, m, d] = key.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function formatTimeFR(isoString) {
+            if (!isoString) return '';
+            const d = new Date(isoString);
+            if (isNaN(d.getTime())) return '';
+            return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function defaultTemplate(dateKey) {
+            return `---\ndate: ${dateKey}\ntags:\n  - daily\n---\n\n# ${formatFrenchLongDate(dateKey)}\n\n## Mes tâches\n\n- [ ] \n`;
+        }
+
+        // --- INIT ---
+        window.onload = function() {
+            loadState();
+            applyTheme();
+            syncSettingsInputsFromState();
+            updateSyncUI();
+
+            document.getElementById('current-origin-display').textContent = window.location.origin || 'file://';
+
+            const params = new URLSearchParams(window.location.search);
+            const paramDate = params.get('date');
+            if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+                openDate(paramDate);
+            } else {
+                openDate(getTodayKey());
+            }
+
+            document.getElementById('sidebar-today-label').textContent = `Aujourd'hui (${formatSidebarDate(getTodayKey())})`;
+
+            // Raccourcis clavier
+            document.addEventListener('keydown', (e) => {
+                const mod = e.metaKey || e.ctrlKey;
+                if (mod && e.key.toLowerCase() === 'e') {
+                    e.preventDefault();
+                    if (isSettingsOpen()) closeSettingsModal();
+                    toggleMode();
+                } else if (mod && e.key === ',') {
+                    e.preventDefault();
+                    if (isSettingsOpen()) closeSettingsModal();
+                    else openSettingsModal();
+                } else if (mod && e.key.toLowerCase() === 's') {
+                    e.preventDefault();
+                    saveState();
+                    document.getElementById('save-status').textContent = 'Sauvegardé';
+                    if (isDriveReady() && state.drive.autoSync) {
+                        clearTimeout(autoSyncTimer);
+                        pushNoteToDrive(activeDate, true);
+                    } else {
+                        showToast('Sauvegardé localement');
+                    }
+                } else if (e.key === 'Escape') {
+                    if (isSettingsOpen()) closeSettingsModal();
+                    else closeDrawer();
+                }
+            });
+
+            window.addEventListener('online', () => {
+                updateSyncUI();
+            });
+            window.addEventListener('offline', () => {
+                updateSyncUI();
+            });
+        };
+
+        function loadState() {
+            const defaultDrive = { ...state.drive };
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state = {
+                        ...state,
+                        ...parsed,
+                        notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
+                        drive: { ...defaultDrive, ...(parsed.drive || {}) }
+                    };
+                } else {
+                    state.darkMode = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                showToast('Stockage local plein');
+            }
+        }
+
+        function ensureNoteExists(dateKey) {
+            if (!state.notes[dateKey]) {
+                state.notes[dateKey] = {
+                    content: defaultTemplate(dateKey),
+                    updatedAt: new Date().toISOString()
+                };
+                saveState();
+            }
+        }
+
+        // --- NAVIGATION ---
+        function openDate(dateKey) {
+            activeDate = dateKey;
+            ensureNoteExists(dateKey);
+
+            document.getElementById('header-filename').textContent = `${dateKey}.md`;
+            document.getElementById('luna-title').textContent = dateKey;
+            document.getElementById('md-editor').value = state.notes[dateKey].content;
+
+            renderReadingView();
+            renderNotesList();
+        }
+
+        function goToToday() {
+            openDate(getTodayKey());
+        }
+
+        function shiftDay(delta) {
+            const d = parseDateKey(activeDate);
+            d.setDate(d.getDate() + delta);
+            openDate(formatDateKey(d));
+        }
+
+        // --- TOGGLE LECTURE / ÉDITION ---
+        function toggleMode() {
+            isEditing = !isEditing;
+            const view = document.getElementById('luna-view');
+            const editor = document.getElementById('md-editor');
+            const toolbar = document.getElementById('edit-toolbar');
+            const icon = document.getElementById('mode-icon');
+            const label = document.getElementById('mode-label');
+
+            if (isEditing) {
+                view.classList.add('hidden');
+                editor.classList.remove('hidden');
+                toolbar.classList.remove('hidden');
+                toolbar.classList.add('flex');
+                icon.className = 'ph-bold ph-book-open text-sm';
+                label.textContent = 'Lire';
+                editor.focus();
+            } else {
+                renderReadingView();
+                editor.classList.add('hidden');
+                toolbar.classList.add('hidden');
+                toolbar.classList.remove('flex');
+                view.classList.remove('hidden');
+                icon.className = 'ph-bold ph-pencil-simple text-sm';
+                label.textContent = 'Éditer';
+            }
+        }
+
+        function handleEditorInput() {
+            const existing = state.notes[activeDate] || {};
+            state.notes[activeDate] = {
+                ...existing,
+                content: document.getElementById('md-editor').value,
+                updatedAt: new Date().toISOString()
+            };
+            saveState();
+            document.getElementById('save-status').textContent = 'Sauvegardé';
+            scheduleAutoSync(activeDate);
+        }
+
+        function insertSnippet(before, after) {
+            const editor = document.getElementById('md-editor');
+            const start = editor.selectionStart;
+            const end = editor.selectionEnd;
+            const selected = editor.value.slice(start, end);
+            editor.setRangeText(before + selected + after, start, end, 'end');
+            editor.focus();
+            handleEditorInput();
+        }
+
+        // --- PARSING FRONTMATTER YAML + RENDU SÉCURISÉ ---
+        function parseFrontmatter(md) {
+            const match = md.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+            if (!match) return { props: {}, body: md };
+
+            const yaml = match[1];
+            const body = md.slice(match[0].length);
+            const props = {};
+            const lines = yaml.split(/\r?\n/);
+            let currentKey = null;
+
+            for (const line of lines) {
+                const listMatch = line.match(/^\s*-\s+(.*)$/);
+                if (listMatch && currentKey) {
+                    if (!Array.isArray(props[currentKey])) props[currentKey] = [];
+                    props[currentKey].push(listMatch[1].trim());
+                    continue;
+                }
+                const kvMatch = line.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
+                if (kvMatch) {
+                    currentKey = kvMatch[1].trim();
+                    const val = kvMatch[2].trim();
+                    if (!val) {
+                        props[currentKey] = [];
+                    } else if (val.startsWith('[') && val.endsWith(']')) {
+                        props[currentKey] = val.slice(1, -1).split(',').map(s => s.trim()).filter(Boolean);
+                    } else {
+                        props[currentKey] = val;
+                    }
+                }
+            }
+            return { props, body };
+        }
+
+        function sanitizeHtml(rawHtml) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(rawHtml, 'text/html');
+            const blocked = ['script', 'iframe', 'object', 'embed', 'style', 'link', 'meta', 'form'];
+            blocked.forEach(tag => {
+                doc.querySelectorAll(tag).forEach(el => el.remove());
+            });
+            doc.querySelectorAll('*').forEach(el => {
+                Array.from(el.attributes).forEach(attr => {
+                    const name = attr.name.toLowerCase();
+                    const value = attr.value.trim().toLowerCase();
+                    if (name.startsWith('on')) {
+                        el.removeAttribute(attr.name);
+                    } else if ((name === 'href' || name === 'src') && (value.startsWith('javascript:') || value.startsWith('vbscript:') || value.startsWith('data:'))) {
+                        el.removeAttribute(attr.name);
+                    }
+                });
+            });
+            return doc.body.innerHTML;
+        }
+
+        function highlightInlineTags(rootEl) {
+            const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+            const nodes = [];
+            let current;
+            while ((current = walker.nextNode())) {
+                const parent = current.parentElement;
+                if (!parent) continue;
+                if (parent.closest('a, code, pre, script, style')) continue;
+                if (/(^|[\s(])#[a-zA-ZÀ-ÿ0-9_-]+/.test(current.nodeValue)) {
+                    nodes.push(current);
+                }
+            }
+            const tagRegex = /(^|[\s(])#([a-zA-ZÀ-ÿ0-9_-]+)/g;
+            nodes.forEach(textNode => {
+                const text = textNode.nodeValue;
+                const frag = document.createDocumentFragment();
+                let lastIndex = 0;
+                let match;
+                tagRegex.lastIndex = 0;
+                while ((match = tagRegex.exec(text)) !== null) {
+                    const prefix = match[1];
+                    const tagName = match[2];
+                    const startIdx = match.index;
+                    if (startIdx > lastIndex) {
+                        frag.appendChild(document.createTextNode(text.slice(lastIndex, startIdx)));
+                    }
+                    if (prefix) frag.appendChild(document.createTextNode(prefix));
+                    const span = document.createElement('span');
+                    span.className = 'luna-tag';
+                    span.textContent = `#${tagName}`;
+                    frag.appendChild(span);
+                    lastIndex = startIdx + match[0].length;
+                }
+                if (lastIndex < text.length) {
+                    frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+                }
+                textNode.replaceWith(frag);
+            });
+        }
+
+        function renderReadingView() {
+            const raw = state.notes[activeDate]?.content || '';
+            const { props, body } = parseFrontmatter(raw);
+
+            const propContainer = document.getElementById('luna-properties-container');
+            const propKeys = Object.keys(props);
+            if (propKeys.length > 0) {
+                const rows = propKeys.map(k => {
+                    const v = props[k];
+                    let icon = 'ph-list-dashes';
+                    let valueHtml = '';
+
+                    if (k.toLowerCase() === 'date') {
+                        icon = 'ph-calendar-blank';
+                        valueHtml = `<span class="inline-flex items-center gap-1.5 font-medium tabular-nums"><i class="ph ph-calendar-blank text-zen-muted dark:text-zen-darkMuted"></i>${escapeHtml(formatShortFR(String(v)))}</span>`;
+                    } else if (k.toLowerCase() === 'tags' && Array.isArray(v)) {
+                        icon = 'ph-tag';
+                        valueHtml = v.map(t => `<span class="luna-tag">${escapeHtml(t)}</span>`).join('');
+                    } else if (Array.isArray(v)) {
+                        valueHtml = v.map(t => `<span class="luna-tag">${escapeHtml(t)}</span>`).join('');
+                    } else {
+                        valueHtml = `<span>${escapeHtml(String(v))}</span>`;
+                    }
+
+                    return `
+                        <div class="luna-prop-row">
+                            <div class="luna-prop-key"><i class="ph ${icon} text-sm"></i><span>${escapeHtml(k)}</span></div>
+                            <div>${valueHtml}</div>
+                        </div>
+                    `;
+                }).join('');
+                propContainer.innerHTML = `<div class="luna-properties">${rows}</div>`;
+            } else {
+                propContainer.innerHTML = '';
+            }
+
+            const bodyEl = document.getElementById('luna-body');
+            const parsedHtml = window.marked ? marked.parse(body || '', { gfm: true, breaks: true }) : escapeHtml(body).replace(/\n/g, '<br>');
+            bodyEl.innerHTML = sanitizeHtml(parsedHtml);
+            highlightInlineTags(bodyEl);
+
+            let taskIdx = 0;
+            bodyEl.querySelectorAll('li').forEach(li => {
+                const cb = li.querySelector('input[type="checkbox"]');
+                if (!cb) return;
+                const ul = li.parentElement;
+                if (ul) ul.classList.add('luna-task-list');
+                li.classList.add('luna-task-item');
+
+                const checked = cb.checked;
+                const currentIdx = taskIdx++;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.setAttribute('aria-label', checked ? 'Marquer comme non fait' : 'Marquer comme fait');
+                btn.className = `luna-checkbox ${checked ? 'checked' : ''}`;
+                btn.innerHTML = checked ? '<i class="ph-bold ph-check text-[11px]"></i>' : '';
+                btn.onclick = () => toggleTaskCheckbox(currentIdx);
+
+                cb.replaceWith(btn);
+
+                const textWrap = document.createElement('span');
+                textWrap.className = `flex-1 min-w-0 ${checked ? 'luna-task-done' : ''}`;
+                while (btn.nextSibling) {
+                    textWrap.appendChild(btn.nextSibling);
+                }
+                li.appendChild(textWrap);
+            });
+
+            bodyEl.querySelectorAll('a').forEach(a => {
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+            });
+        }
+
+        function toggleTaskCheckbox(targetIndex) {
+            const existing = state.notes[activeDate] || { content: '' };
+            const content = existing.content || '';
+            let count = 0;
+            const updated = content.replace(/^(\s*[-*]\s+)\[([ xX])\]/gm, (match, prefix, stateChar) => {
+                if (count === targetIndex) {
+                    count++;
+                    const nextChar = stateChar.toLowerCase() === 'x' ? ' ' : 'x';
+                    return `${prefix}[${nextChar}]`;
+                }
+                count++;
+                return match;
+            });
+
+            state.notes[activeDate] = {
+                ...existing,
+                content: updated,
+                updatedAt: new Date().toISOString()
+            };
+            document.getElementById('md-editor').value = updated;
+            saveState();
+            renderReadingView();
+            scheduleAutoSync(activeDate);
+        }
+
+        // --- LISTE DES NOTES CATÉGORISÉE PAR ANNÉE ---
+        function renderNotesList() {
+            const list = document.getElementById('notes-list');
+            const q = document.getElementById('search-input').value.toLowerCase().trim();
+            const keys = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
+
+            const filtered = keys.filter(k => {
+                if (!q) return true;
+                const readableDate = formatSidebarDate(k).toLowerCase();
+                return k.includes(q) || readableDate.includes(q) || (state.notes[k].content || '').toLowerCase().includes(q);
+            });
+
+            if (filtered.length === 0) {
+                list.innerHTML = `<div class="py-8 text-center text-xs text-zen-muted dark:text-zen-darkMuted">Aucune note trouvée</div>`;
+                return;
+            }
+
+            const grouped = {};
+            for (const key of filtered) {
+                const year = key.slice(0, 4);
+                if (!grouped[year]) grouped[year] = [];
+                grouped[year].push(key);
+            }
+
+            const today = getTodayKey();
+            const years = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+
+            list.innerHTML = years.map(year => {
+                const itemsHtml = grouped[year].map(key => {
+                    const isActive = key === activeDate;
+                    const label = formatSidebarDate(key);
+                    return `
+                        <button onclick="openDate('${key}'); closeDrawer();"
+                            class="w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
+                                isActive
+                                ? 'glass-note-active font-semibold text-zen-text dark:text-white'
+                                : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-zen-text/90 dark:text-zen-darkText/90'
+                            }">
+                            <span class="text-xs capitalize truncate">${escapeHtml(label)}</span>
+                            ${key === today ? '<span class="luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0">Jour</span>' : ''}
+                        </button>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="space-y-1">
+                        <div class="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-zen-muted dark:text-zen-darkMuted tabular-nums">${escapeHtml(year)}</div>
+                        <div class="space-y-0.5">${itemsHtml}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- IMPORT / EXPORT .MD ---
+        async function handleImportMd(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+
+            let imported = 0;
+            const touchedDates = [];
+            for (const file of files) {
+                const text = await file.text();
+                const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
+                const dateKey = match ? match[1] : activeDate;
+                const existing = state.notes[dateKey] || {};
+                state.notes[dateKey] = {
+                    ...existing,
+                    content: text,
+                    updatedAt: new Date().toISOString()
+                };
+                touchedDates.push(dateKey);
+                imported++;
+            }
+
+            saveState();
+            openDate(activeDate);
+            event.target.value = '';
+            showToast(`${imported} fichier(s) .md importé(s)`);
+            touchedDates.forEach(d => scheduleAutoSync(d));
+        }
+
+        async function exportCurrentMd() {
+            const filename = `${activeDate}.md`;
+            const content = state.notes[activeDate]?.content || '';
+            const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+            const file = new File([blob], filename, { type: 'text/markdown' });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file], title: filename });
+                    return;
+                } catch (e) {
+                    if (e.name === 'AbortError') return;
+                }
+            }
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast(`${filename} exporté`);
+        }
+
+        // --- MODALE PARAMÈTRES ---
+        function isSettingsOpen() {
+            return !document.getElementById('settings-modal').classList.contains('hidden');
+        }
+
+        function openSettingsModal() {
+            syncSettingsInputsFromState();
+            updateSyncUI();
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function syncSettingsInputsFromState() {
+            document.getElementById('drive-client-id').value = state.drive.clientId || '';
+            document.getElementById('drive-folder-id').value = state.drive.folderId || '';
+            document.getElementById('drive-folder-name').value = state.drive.folderName || 'Notes quotidienne';
+            document.getElementById('drive-scope-mode').value = DRIVE_SCOPES[state.drive.scopeMode] ? state.drive.scopeMode : 'drive.file';
+            updateSwitchEl('auto-sync-switch', !!state.drive.autoSync);
+            updateSwitchEl('theme-switch', !!state.darkMode);
+        }
+
+        function saveDriveConfigFromInputs() {
+            state.drive.clientId = document.getElementById('drive-client-id').value.trim();
+            state.drive.folderId = document.getElementById('drive-folder-id').value.trim();
+            state.drive.folderName = document.getElementById('drive-folder-name').value.trim() || 'Notes quotidienne';
+            state.drive.scopeMode = document.getElementById('drive-scope-mode').value;
+            saveState();
+            updateSyncUI();
+        }
+
+        function handleScopeChange() {
+            const newMode = document.getElementById('drive-scope-mode').value;
+            if (newMode !== state.drive.scopeMode && isTokenValid()) {
+                driveAccessToken = null;
+                driveTokenExpiresAt = 0;
+                showToast('Portée modifiée : reconnectez-vous à Google Drive');
+            }
+            saveDriveConfigFromInputs();
+        }
+
+        function toggleAutoSync() {
+            state.drive.autoSync = !state.drive.autoSync;
+            updateSwitchEl('auto-sync-switch', state.drive.autoSync);
+            saveState();
+            showToast(state.drive.autoSync ? 'Synchro automatique activée' : 'Synchro automatique désactivée');
+        }
+
+        function copyFolderId() {
+            const id = state.drive.folderId;
+            if (!id) {
+                showToast('Aucun folderId à copier');
+                return;
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(id).then(() => showToast('folderId copié')).catch(() => showToast('Copie impossible'));
+            }
+        }
+
+        function updateSwitchEl(id, on) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.toggle('on', !!on);
+            el.setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+
+        // --- GOOGLE DRIVE OAUTH 2.0 (GIS) & SYNC ---
+        function isTokenValid() {
+            return !!driveAccessToken && Date.now() < driveTokenExpiresAt;
+        }
+
+        function isDriveReady() {
+            return navigator.onLine && isTokenValid() && !!state.drive.folderId;
+        }
+
+        function setSyncStatus(status, message) {
+            state.drive.lastSyncStatus = status;
+            state.drive.lastSyncMessage = message || '';
+            if (status === 'success') {
+                state.drive.lastSyncAt = new Date().toISOString();
+            }
+            saveState();
+            updateSyncUI();
+        }
+
+        function updateSyncUI() {
+            const connected = isTokenValid();
+            const offline = !navigator.onLine;
+            const authLabel = document.getElementById('btn-drive-auth-label');
+            const syncBtn = document.getElementById('btn-sync-now');
+            const syncIcon = document.getElementById('sync-now-icon');
+            const modalIcon = document.getElementById('modal-sync-icon');
+            const modalText = document.getElementById('modal-sync-text');
+            const detail = document.getElementById('sync-status-detail');
+            const sbIcon = document.getElementById('sidebar-sync-icon');
+            const sbLabel = document.getElementById('sidebar-sync-label');
+
+            authLabel.textContent = connected ? 'Se déconnecter' : 'Se connecter à Google';
+            syncBtn.disabled = isSyncing || offline || !connected || !state.drive.folderId;
+            syncIcon.className = isSyncing ? 'ph-bold ph-arrows-clockwise text-sm animate-spin-slow' : 'ph-bold ph-arrows-clockwise text-sm';
+
+            if (isSyncing) {
+                modalIcon.className = 'ph-bold ph-arrows-clockwise text-sm text-zen-accent animate-spin-slow';
+                modalText.textContent = 'Synchro en cours…';
+                detail.textContent = 'Synchronisation bidirectionnelle avec Google Drive en cours…';
+                sbIcon.className = 'ph-bold ph-arrows-clockwise text-xs text-zen-accent animate-spin-slow';
+                sbLabel.textContent = 'Synchro…';
+                return;
+            }
+
+            if (offline) {
+                modalIcon.className = 'ph ph-wifi-slash text-sm text-amber-500';
+                modalText.textContent = 'Hors ligne';
+                detail.textContent = 'Connexion réseau absente. LunaMD continue de sauvegarder vos notes en local.';
+                sbIcon.className = 'ph ph-wifi-slash text-xs text-amber-500';
+                sbLabel.textContent = 'Hors ligne';
+                return;
+            }
+
+            if (state.drive.lastSyncStatus === 'error' && state.drive.lastSyncMessage) {
+                modalIcon.className = 'ph-bold ph-warning-circle text-sm text-rose-500';
+                modalText.textContent = 'Erreur';
+                detail.textContent = `Erreur : ${state.drive.lastSyncMessage}`;
+                sbIcon.className = 'ph-bold ph-warning-circle text-xs text-rose-500';
+                sbLabel.textContent = 'Erreur';
+                return;
+            }
+
+            if (!connected) {
+                modalIcon.className = 'ph ph-cloud-slash text-sm text-zen-muted dark:text-zen-darkMuted';
+                modalText.textContent = 'Non connecté';
+                detail.textContent = state.drive.lastSyncAt
+                    ? `Déconnecté (dernière synchro : ${formatTimeFR(state.drive.lastSyncAt)}). Vos notes restent enregistrées en local.`
+                    : 'Non connecté : vos notes restent sauvegardées localement sur cet appareil.';
+                sbIcon.className = 'ph ph-cloud text-xs';
+                sbLabel.textContent = 'Local';
+                return;
+            }
+
+            modalIcon.className = 'ph-bold ph-cloud-check text-sm text-zen-accent';
+            modalText.textContent = 'Connecté';
+            if (state.drive.lastSyncAt) {
+                const t = formatTimeFR(state.drive.lastSyncAt);
+                detail.textContent = `Dernière synchronisation réussie à ${t}. ${state.drive.lastSyncMessage ? state.drive.lastSyncMessage : ''}`.trim();
+                sbIcon.className = 'ph-bold ph-cloud-check text-xs text-zen-accent';
+                sbLabel.textContent = t;
+            } else {
+                detail.textContent = state.drive.folderId
+                    ? 'Connecté à Google Drive. Cliquez sur « Synchroniser maintenant » pour lancer la première synchro.'
+                    : 'Connecté à Google Drive. Collez un folderId ou cliquez sur « Créer le dossier ».';
+                sbIcon.className = 'ph-bold ph-cloud-check text-xs text-zen-accent';
+                sbLabel.textContent = 'Prêt';
+            }
+        }
+
+        function handleDriveAuthClick() {
+            if (isTokenValid()) {
+                disconnectDrive();
+            } else {
+                connectDrive();
+            }
+        }
+
+        function connectDrive() {
+            saveDriveConfigFromInputs();
+            if (!state.drive.clientId) {
+                showToast('Renseignez le Client ID Google Cloud');
+                document.getElementById('drive-client-id').focus();
+                return;
+            }
+            if (!navigator.onLine) {
+                showToast('Mode hors ligne : impossible de se connecter');
+                return;
+            }
+            if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+                showToast('Google Identity Services indisponible');
+                setSyncStatus('error', 'Script Google Identity Services non chargé (vérifiez votre connexion ou bloqueur).');
+                return;
+            }
+
+            const scope = DRIVE_SCOPES[state.drive.scopeMode] || DRIVE_SCOPES['drive.file'];
+            const key = `${state.drive.clientId}::${scope}`;
+
+            if (!tokenClient || tokenClientKey !== key) {
+                tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: state.drive.clientId,
+                    scope: scope,
+                    callback: (resp) => {
+                        if (resp.error) {
+                            setSyncStatus('error', resp.error_description || resp.error);
+                            showToast('Connexion Google refusée');
+                            return;
+                        }
+                        driveAccessToken = resp.access_token;
+                        const expiresIn = Number(resp.expires_in) || 3600;
+                        driveTokenExpiresAt = Date.now() + Math.max(60, expiresIn - 60) * 1000;
+                        state.drive.lastSyncStatus = 'connected';
+                        state.drive.lastSyncMessage = '';
+                        saveState();
+                        updateSyncUI();
+                        showToast('Connecté à Google Drive');
+                        if (state.drive.folderId) {
+                            syncNow();
+                        }
+                    },
+                    error_callback: (err) => {
+                        const msg = (err && err.message) ? err.message : 'Fenêtre de connexion fermée ou bloquée';
+                        setSyncStatus('error', msg);
+                    }
+                });
+                tokenClientKey = key;
+            }
+
+            tokenClient.requestAccessToken({ prompt: '' });
+        }
+
+        function disconnectDrive() {
+            const tokenToRevoke = driveAccessToken;
+            driveAccessToken = null;
+            driveTokenExpiresAt = 0;
+            clearTimeout(autoSyncTimer);
+            pendingPushDates.clear();
+
+            if (tokenToRevoke && window.google?.accounts?.oauth2?.revoke) {
+                try {
+                    google.accounts.oauth2.revoke(tokenToRevoke, () => {});
+                } catch (e) {
+                    console.warn(e);
+                }
+            }
+
+            state.drive.lastSyncStatus = 'idle';
+            state.drive.lastSyncMessage = '';
+            saveState();
+            updateSyncUI();
+            showToast('Déconnecté de Google Drive');
+        }
+
+        async function driveFetch(url, options = {}) {
+            if (!isTokenValid()) {
+                throw Object.assign(new Error('Session Google expirée. Reconnectez-vous.'), { status: 401 });
+            }
+            const headers = new Headers(options.headers || {});
+            headers.set('Authorization', `Bearer ${driveAccessToken}`);
+            const res = await fetch(url, { ...options, headers });
+            if (res.status === 401) {
+                driveAccessToken = null;
+                driveTokenExpiresAt = 0;
+                updateSyncUI();
+                throw Object.assign(new Error('Session expirée (401). Reconnectez-vous à Google Drive.'), { status: 401 });
+            }
+            return res;
+        }
+
+        async function createDriveFolder() {
+            saveDriveConfigFromInputs();
+            if (!isTokenValid()) {
+                showToast('Connectez-vous d\'abord à Google Drive');
+                return;
+            }
+            if (!navigator.onLine) {
+                showToast('Mode hors ligne');
+                return;
+            }
+
+            const btn = document.getElementById('btn-create-folder');
+            btn.disabled = true;
+            try {
+                const name = state.drive.folderName || 'Notes quotidienne';
+                const res = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        mimeType: 'application/vnd.google-apps.folder'
+                    })
+                });
+                if (!res.ok) {
+                    const errBody = await res.json().catch(() => ({}));
+                    throw new Error(errBody.error?.message || `Erreur HTTP ${res.status}`);
+                }
+                const folder = await res.json();
+                state.drive.folderId = folder.id;
+                document.getElementById('drive-folder-id').value = folder.id;
+                saveState();
+                updateSyncUI();
+                showToast(`Dossier « ${folder.name} » créé`);
+            } catch (err) {
+                setSyncStatus('error', err.message || 'Impossible de créer le dossier');
+                showToast('Erreur création dossier');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function listDriveFilesInFolder(folderId) {
+            const escaped = folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const q = `'${escaped}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
+            let files = [];
+            let pageToken = '';
+
+            do {
+                const params = new URLSearchParams({
+                    q,
+                    fields: 'nextPageToken, files(id, name, modifiedTime, mimeType)',
+                    pageSize: '1000',
+                    supportsAllDrives: 'true',
+                    includeItemsFromAllDrives: 'true'
+                });
+                if (pageToken) params.set('pageToken', pageToken);
+
+                const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+                if (!res.ok) {
+                    const errBody = await res.json().catch(() => ({}));
+                    throw new Error(errBody.error?.message || `Erreur liste Drive (${res.status})`);
+                }
+                const data = await res.json();
+                if (Array.isArray(data.files)) files = files.concat(data.files);
+                pageToken = data.nextPageToken || '';
+            } while (pageToken);
+
+            return files;
+        }
+
+        function buildMultipartBody(metadata, content) {
+            const boundary = '-------lunamd' + Math.random().toString(36).slice(2, 12);
+            const delimiter = `\r\n--${boundary}\r\n`;
+            const closeDelimiter = `\r\n--${boundary}--`;
+            const body =
+                delimiter +
+                'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+                JSON.stringify(metadata) +
+                delimiter +
+                'Content-Type: text/markdown; charset=UTF-8\r\n\r\n' +
+                content +
+                closeDelimiter;
+            return { boundary, body };
+        }
+
+        async function uploadNoteToDrive(dateKey, note) {
+            const filename = `${dateKey}.md`;
+            const folderId = state.drive.folderId;
+            if (!folderId) throw new Error('folderId manquant');
+
+            if (note.driveFileId) {
+                const res = await driveFetch(
+                    `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(note.driveFileId)}?uploadType=media&fields=id,name,modifiedTime`,
+                    {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'text/markdown; charset=UTF-8' },
+                        body: note.content || ''
+                    }
+                );
+                if (res.status === 404) {
+                    // Fichier supprimé ou déplacé sur Drive : on le recrée
+                    delete note.driveFileId;
+                } else if (!res.ok) {
+                    const errBody = await res.json().catch(() => ({}));
+                    throw new Error(errBody.error?.message || `Erreur PATCH (${res.status})`);
+                } else {
+                    return await res.json();
+                }
+            }
+
+            const { boundary, body } = buildMultipartBody(
+                { name: filename, mimeType: 'text/markdown', parents: [folderId] },
+                note.content || ''
+            );
+            const res = await driveFetch(
+                'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+                    body
+                }
+            );
+            if (!res.ok) {
+                const errBody = await res.json().catch(() => ({}));
+                throw new Error(errBody.error?.message || `Erreur création Drive (${res.status})`);
+            }
+            return await res.json();
+        }
+
+        async function syncNow() {
+            if (isSyncing) return;
+            if (!navigator.onLine) {
+                updateSyncUI();
+                showToast('Hors ligne : mode local actif');
+                return;
+            }
+            if (!isTokenValid()) {
+                showToast('Connectez-vous à Google Drive');
+                return;
+            }
+            if (!state.drive.folderId) {
+                showToast('Définissez un folderId dans Paramètres');
+                return;
+            }
+
+            isSyncing = true;
+            clearTimeout(autoSyncTimer);
+            updateSyncUI();
+
+            let pulled = 0;
+            let pushed = 0;
+
+            try {
+                // 1. PULL : lister uniquement les fichiers du dossier cible
+                const remoteFiles = await listDriveFilesInFolder(state.drive.folderId);
+                const remoteByDate = {};
+
+                for (const file of remoteFiles) {
+                    if (!file.name || !file.name.toLowerCase().endsWith('.md')) continue;
+                    const m = file.name.match(/^(\d{4}-\d{2}-\d{2})\.md$/);
+                    if (!m) continue;
+                    const dateKey = m[1];
+                    const prev = remoteByDate[dateKey];
+                    if (!prev || new Date(file.modifiedTime) > new Date(prev.modifiedTime)) {
+                        remoteByDate[dateKey] = file;
+                    }
+                }
+
+                for (const [dateKey, file] of Object.entries(remoteByDate)) {
+                    const localNote = state.notes[dateKey];
+                    const remoteMs = new Date(file.modifiedTime).getTime();
+                    const localMs = localNote?.updatedAt ? new Date(localNote.updatedAt).getTime() : 0;
+
+                    if (!localNote || remoteMs > localMs + 500) {
+                        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`);
+                        if (!res.ok) {
+                            throw new Error(`Téléchargement impossible (${file.name})`);
+                        }
+                        const text = await res.text();
+                        state.notes[dateKey] = {
+                            content: text,
+                            updatedAt: file.modifiedTime,
+                            driveFileId: file.id,
+                            lastSyncedAt: file.modifiedTime
+                        };
+                        pulled++;
+                    } else if (!localNote.driveFileId) {
+                        // Rattache le driveFileId existant pour éviter tout doublon au push
+                        localNote.driveFileId = file.id;
+                    }
+                }
+
+                // 2. PUSH : envoyer les notes créées ou modifiées localement
+                const localKeys = Object.keys(state.notes);
+                for (const dateKey of localKeys) {
+                    const note = state.notes[dateKey];
+                    const localMs = note.updatedAt ? new Date(note.updatedAt).getTime() : 0;
+                    const syncedMs = note.lastSyncedAt ? new Date(note.lastSyncedAt).getTime() : 0;
+                    const remoteFile = remoteByDate[dateKey];
+                    const remoteMs = remoteFile ? new Date(remoteFile.modifiedTime).getTime() : 0;
+
+                    const needsUpload = !note.driveFileId || localMs > syncedMs + 500 || (remoteFile && localMs > remoteMs + 500);
+                    if (!needsUpload) continue;
+
+                    const uploaded = await uploadNoteToDrive(dateKey, note);
+                    note.driveFileId = uploaded.id;
+                    note.lastSyncedAt = uploaded.modifiedTime || new Date().toISOString();
+                    pushed++;
+                }
+
+                saveState();
+
+                // Rafraîchir l'affichage si la note active a été mise à jour par le pull
+                if (pulled > 0 && state.notes[activeDate]) {
+                    document.getElementById('md-editor').value = state.notes[activeDate].content;
+                    if (!isEditing) renderReadingView();
+                }
+                renderNotesList();
+
+                const summary = `${pulled} reçue(s), ${pushed} envoyée(s)`;
+                setSyncStatus('success', summary);
+                showToast(`Sync terminée · ${summary}`);
+            } catch (err) {
+                setSyncStatus('error', err.message || 'Échec de synchronisation');
+                showToast('Erreur de synchronisation Drive');
+            } finally {
+                isSyncing = false;
+                pendingPushDates.clear();
+                updateSyncUI();
+            }
+        }
+
+        function scheduleAutoSync(dateKey) {
+            if (!state.drive.autoSync || !isDriveReady()) return;
+            pendingPushDates.add(dateKey);
+            clearTimeout(autoSyncTimer);
+            autoSyncTimer = setTimeout(async () => {
+                const dates = Array.from(pendingPushDates);
+                pendingPushDates.clear();
+                for (const key of dates) {
+                    await pushNoteToDrive(key, false);
+                }
+            }, AUTO_SYNC_DEBOUNCE_MS);
+        }
+
+        async function pushNoteToDrive(dateKey, notifyOnSuccess) {
+            if (isSyncing || !isDriveReady()) return;
+            const note = state.notes[dateKey];
+            if (!note) return;
+
+            isSyncing = true;
+            updateSyncUI();
+            try {
+                const uploaded = await uploadNoteToDrive(dateKey, note);
+                note.driveFileId = uploaded.id;
+                note.lastSyncedAt = uploaded.modifiedTime || new Date().toISOString();
+                saveState();
+                setSyncStatus('success', `${dateKey}.md synchronisé`);
+                if (notifyOnSuccess) showToast(`${dateKey}.md synchronisé`);
+            } catch (err) {
+                setSyncStatus('error', err.message || `Échec envoi ${dateKey}.md`);
+            } finally {
+                isSyncing = false;
+                updateSyncUI();
+            }
+        }
+
+        // --- THÈME & TIROIR ---
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (state.darkMode) {
+                html.classList.add('dark');
+                if (icon) icon.className = 'ph ph-sun text-base';
+            } else {
+                html.classList.remove('dark');
+                if (icon) icon.className = 'ph ph-moon text-base';
+            }
+            updateSwitchEl('theme-switch', !!state.darkMode);
+        }
+
+        function toggleTheme() {
+            state.darkMode = !state.darkMode;
+            applyTheme();
+            saveState();
+        }
+
+        function openDrawer() {
+            document.getElementById('sidebar').classList.remove('-translate-x-full');
+            document.getElementById('drawer-backdrop').classList.remove('hidden');
+        }
+
+        function closeDrawer() {
+            document.getElementById('sidebar').classList.add('-translate-x-full');
+            document.getElementById('drawer-backdrop').classList.add('hidden');
+        }
+
+        function showToast(msg) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'glass-toast px-4 py-2 rounded-xl text-xs font-semibold text-center transition-opacity duration-200';
+            toast.textContent = msg;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 220);
+            }, 2400);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
