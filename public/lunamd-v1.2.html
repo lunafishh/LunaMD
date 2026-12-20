@@ -630,12 +630,43 @@
                     </div>
 
                     <!-- Client ID Google Cloud -->
-                    <div class="space-y-1.5">
-                        <label for="drive-client-id" class="block text-xs font-semibold">Client ID Google Cloud</label>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="drive-client-id" class="block text-xs font-semibold">Client ID Google Cloud</label>
+                            <button type="button" id="btn-toggle-tutorial" onclick="toggleDriveTutorial()" aria-expanded="false" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition whitespace-nowrap">
+                                <i class="ph ph-question text-sm"></i>
+                                <span id="btn-toggle-tutorial-label">Tutoriel</span>
+                            </button>
+                        </div>
                         <input id="drive-client-id" type="text" autocomplete="off" spellcheck="false"
                             oninput="saveDriveConfigFromInputs()"
                             placeholder="123456789-abc.apps.googleusercontent.com"
                             class="w-full px-3 py-2.5 text-xs font-mono rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                        <div id="drive-tutorial-panel" class="hidden p-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.055] border border-black/[0.07] dark:border-white/[0.10] space-y-2.5 text-xs leading-relaxed text-zen-text/90 dark:text-zen-darkText/90">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="font-semibold">Configurer Google Drive (2 min)</p>
+                                <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap">
+                                    <span>Ouvrir la console</span>
+                                    <i class="ph ph-arrow-square-out text-xs"></i>
+                                </a>
+                            </div>
+                            <ol class="list-decimal pl-4 space-y-1.5 text-[11.5px]">
+                                <li>Créez ou sélectionnez un projet dans <strong>Google Cloud Console</strong>.</li>
+                                <li>Dans <strong>API et services → Bibliothèque</strong>, activez <strong>Google Drive API</strong>.</li>
+                                <li>Dans <strong>Écran de consentement OAuth</strong> (<em>Externe</em>), remplissez les champs requis et ajoutez votre adresse Google dans <strong>Utilisateurs tests</strong>.</li>
+                                <li class="space-y-1">
+                                    <span>Dans <strong>Identifiants → Créer → ID client OAuth</strong> (<em>Application Web</em>), ajoutez cette URL dans <strong>Origines JavaScript autorisées</strong> :</span>
+                                    <div class="flex items-center gap-1.5 pt-0.5">
+                                        <code id="tutorial-origin-display" class="flex-1 min-w-0 truncate px-2 py-1 rounded-lg bg-white/70 dark:bg-black/30 border border-black/[0.08] dark:border-white/[0.10] font-mono text-[11px] select-all"></code>
+                                        <button type="button" onclick="copyCurrentOrigin()" class="glass-chip-btn px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0">
+                                            <i class="ph ph-copy text-xs"></i>
+                                            <span>Copier</span>
+                                        </button>
+                                    </div>
+                                </li>
+                                <li>Collez le <strong>Client ID</strong> (<span class="font-mono">*.apps.googleusercontent.com</span>) ci-dessus, connectez-vous puis cliquez sur <strong>Créer le dossier</strong> (ou passez le scope sur <span class="font-mono">drive</span> pour coller l'ID d'un dossier existant).</li>
+                            </ol>
+                        </div>
                     </div>
 
                     <!-- Scope OAuth -->
@@ -1286,8 +1317,28 @@
             document.getElementById('drive-folder-id').value = state.drive.folderId || '';
             document.getElementById('drive-folder-name').value = state.drive.folderName || 'Notes quotidienne';
             document.getElementById('drive-scope-mode').value = DRIVE_SCOPES[state.drive.scopeMode] ? state.drive.scopeMode : 'drive.file';
+            const tutOrigin = document.getElementById('tutorial-origin-display');
+            if (tutOrigin) tutOrigin.textContent = window.location.origin || 'file://';
             updateSwitchEl('auto-sync-switch', !!state.drive.autoSync);
             updateSwitchEl('theme-switch', !!state.darkMode);
+        }
+
+        function toggleDriveTutorial() {
+            const panel = document.getElementById('drive-tutorial-panel');
+            const btn = document.getElementById('btn-toggle-tutorial');
+            const label = document.getElementById('btn-toggle-tutorial-label');
+            const isHidden = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !isHidden);
+            btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+            label.textContent = isHidden ? 'Masquer le tutoriel' : 'Tutoriel';
+        }
+
+        function copyCurrentOrigin() {
+            const origin = window.location.origin || '';
+            if (!origin) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(origin).then(() => showToast('Origine copiée')).catch(() => showToast('Copie impossible'));
+            }
         }
 
         function saveDriveConfigFromInputs() {

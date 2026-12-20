@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CloudCheck,
   CloudOff,
   Copy,
-  Download,
+  ExternalLink,
   FolderPlus,
   HardDrive,
+  HelpCircle,
   RefreshCw,
   WifiOff,
   X,
@@ -48,9 +50,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSyncNow,
   onCopyFolderId,
 }) => {
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [copiedOrigin, setCopiedOrigin] = useState(false);
+
   if (!open) return null;
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+
+  const handleCopyOrigin = () => {
+    if (!origin) return;
+    navigator.clipboard
+      ?.writeText(origin)
+      .then(() => {
+        setCopiedOrigin(true);
+        window.setTimeout(() => setCopiedOrigin(false), 1800);
+      })
+      .catch(() => {});
+  };
 
   let statusIcon = <CloudOff className="w-4 h-4 text-slate-500 dark:text-slate-400" />;
   let statusLabel = 'Non connecté';
@@ -156,10 +172,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {statusDetail}
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="drive-client-id" className="block text-xs font-semibold">
-                Client ID Google Cloud
-              </label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="drive-client-id" className="block text-xs font-semibold">
+                  Client ID Google Cloud
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowTutorial((prev) => !prev)}
+                  aria-expanded={showTutorial}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition whitespace-nowrap ${
+                    showTutorial
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>{showTutorial ? 'Masquer le tutoriel' : 'Tutoriel'}</span>
+                </button>
+              </div>
               <input
                 id="drive-client-id"
                 type="text"
@@ -170,6 +201,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 placeholder="123456789-abc.apps.googleusercontent.com"
                 className="w-full px-3 py-2.5 text-xs font-mono rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-emerald-500 outline-none transition"
               />
+
+              {showTutorial && (
+                <div className="p-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.055] border border-black/[0.07] dark:border-white/[0.10] space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      Configurer Google Drive (2 min)
+                    </p>
+                    <a
+                      href="https://console.cloud.google.com/apis/credentials"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+                    >
+                      <span>Ouvrir la console</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <ol className="list-decimal pl-4 space-y-1.5 text-[11.5px]">
+                    <li>
+                      Créez ou sélectionnez un projet dans <span className="font-semibold">Google Cloud Console</span>.
+                    </li>
+                    <li>
+                      Dans <span className="font-semibold">API et services → Bibliothèque</span>, activez <span className="font-semibold">Google Drive API</span>.
+                    </li>
+                    <li>
+                      Dans <span className="font-semibold">Écran de consentement OAuth</span> (<em>Externe</em>), remplissez les champs requis et ajoutez votre adresse Google dans <span className="font-semibold">Utilisateurs tests</span>.
+                    </li>
+                    <li className="space-y-1">
+                      <span>
+                        Dans <span className="font-semibold">Identifiants → Créer → ID client OAuth</span> (<em>Application Web</em>), ajoutez cette URL dans <span className="font-semibold">Origines JavaScript autorisées</span> :
+                      </span>
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <code className="flex-1 min-w-0 truncate px-2 py-1 rounded-lg bg-white/70 dark:bg-black/30 border border-black/[0.08] dark:border-white/[0.10] font-mono text-[11px] select-all">
+                          {origin}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={handleCopyOrigin}
+                          className="glass-chip-btn px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0"
+                        >
+                          {copiedOrigin ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-500" />
+                              <span>Copié</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copier</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </li>
+                    <li>
+                      Collez le <span className="font-semibold">Client ID</span> (<span className="font-mono">*.apps.googleusercontent.com</span>) ci-dessus, connectez-vous puis cliquez sur <span className="font-semibold">Créer le dossier</span> (ou passez le scope sur <span className="font-mono">drive</span> pour coller l'ID d'un dossier existant).
+                    </li>
+                  </ol>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -287,18 +378,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
-            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="truncate">
+            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="truncate block">
                 Origine : <span className="font-mono select-all text-slate-700 dark:text-slate-200">{origin}</span>
               </span>
-              <a
-                href="./lunamd-v1.2.html"
-                download="LunaMD-v1.2.html"
-                className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap flex-shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Télécharger HTML autonome</span>
-              </a>
             </div>
           </section>
         </div>
