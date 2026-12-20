@@ -211,6 +211,135 @@ export function parseBackupJson(rawText: string): {
   }
 }
 
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function toDosDateTime(isoString?: string): { dosTime: number; dosDate: number } {
+  const parsed = isoString ? new Date(isoString) : new Date();
+  const d = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const year = Math.min(2107, Math.max(1980, d.getFullYear()));
+  const dosDate = ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2);
+  return { dosTime, dosDate };
+}
+
+export interface ZipEntryInput {
+  name: string;
+  content: string;
+  updatedAt?: string;
+}
+
+export function createZipBlob(entries: ZipEntryInput[]): Blob {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const safeName = entry.name.replace(/^\/+/, '');
+    const nameBytes = encoder.encode(safeName);
+    const dataBytes = encoder.encode(entry.content);
+    const checksum = crc32(dataBytes);
+    const { dosTime, dosDate } = toDosDateTime(entry.updatedAt);
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+    lv.setUint16(8, 0, true); // STORE (no compression)
+    lv.setUint16(10, dosTime, true);
+    lv.setUint16(12, dosDate, true);
+    lv.setUint32(14, checksum, true);
+    lv.setUint32(18, dataBytes.length, true);
+    lv.setUint32(22, dataBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, checksum, true);
+    cv.setUint32(20, dataBytes.length, true);
+    cv.setUint32(24, dataBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    localParts.push(localHeader, dataBytes);
+    centralParts.push(centralHeader);
+    offset += localHeader.length + dataBytes.length;
+  }
+
+  let centralSize = 0;
+  for (const part of centralParts) centralSize += part.length;
+
+  const endRecord = new Uint8Array(22);
+  const ev = new DataView(endRecord.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  return new Blob([...localParts, ...centralParts, endRecord] as BlobPart[], {
+    type: 'application/zip',
+  });
+}
+
+export function buildNotesZipBlob(state: LunaState): { blob: Blob; count: number } {
+  const entries: ZipEntryInput[] = [];
+  const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
+  for (const key of sortedKeys) {
+    const note = state.notes[key];
+    entries.push({
+      name: `${key}.md`,
+      content: note?.content || '',
+      updatedAt: note?.updatedAt,
+    });
+  }
+  if (state.template && state.template.trim().length > 0) {
+    entries.push({
+      name: state.templateName || DEFAULT_TEMPLATE_NAME,
+      content: state.template,
+      updatedAt: state.templateUpdatedAt,
+    });
+  }
+  return { blob: createZipBlob(entries), count: entries.length };
+}
+
 export function loadLunaState(): LunaState {
   const prefersDark =
     typeof window !== 'undefined' && window.matchMedia

@@ -10,6 +10,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="LunaMD">
     <title>LunaMD</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -686,6 +688,10 @@
                             <span>Exporter .md</span>
                         </button>
                     </div>
+                    <button type="button" onclick="exportAllNotesZip()" class="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                        <i class="ph-bold ph-file-zip text-zen-accent"></i>
+                        <span>Tout exporter (.zip)</span>
+                    </button>
                 </section>
             </div>
         </div>
@@ -1318,6 +1324,147 @@
             a.click();
             URL.revokeObjectURL(url);
             showToast(`${filename} exporté`);
+        }
+
+        const CRC32_TABLE = (() => {
+            const table = new Uint32Array(256);
+            for (let i = 0; i < 256; i++) {
+                let c = i;
+                for (let j = 0; j < 8; j++) {
+                    c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                }
+                table[i] = c >>> 0;
+            }
+            return table;
+        })();
+
+        function crc32(bytes) {
+            let crc = 0xffffffff;
+            for (let i = 0; i < bytes.length; i++) {
+                crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+            }
+            return (crc ^ 0xffffffff) >>> 0;
+        }
+
+        function toDosDateTime(isoString) {
+            const parsed = isoString ? new Date(isoString) : new Date();
+            const d = isNaN(parsed.getTime()) ? new Date() : parsed;
+            const year = Math.min(2107, Math.max(1980, d.getFullYear()));
+            return {
+                dosDate: ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+                dosTime: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2)
+            };
+        }
+
+        function createZipBlob(entries) {
+            const encoder = new TextEncoder();
+            const localParts = [];
+            const centralParts = [];
+            let offset = 0;
+
+            for (const entry of entries) {
+                const nameBytes = encoder.encode(entry.name.replace(/^\/+/, ''));
+                const dataBytes = encoder.encode(entry.content);
+                const checksum = crc32(dataBytes);
+                const { dosTime, dosDate } = toDosDateTime(entry.updatedAt);
+
+                const localHeader = new Uint8Array(30 + nameBytes.length);
+                const lv = new DataView(localHeader.buffer);
+                lv.setUint32(0, 0x04034b50, true);
+                lv.setUint16(4, 20, true);
+                lv.setUint16(6, 0x0800, true);
+                lv.setUint16(8, 0, true);
+                lv.setUint16(10, dosTime, true);
+                lv.setUint16(12, dosDate, true);
+                lv.setUint32(14, checksum, true);
+                lv.setUint32(18, dataBytes.length, true);
+                lv.setUint32(22, dataBytes.length, true);
+                lv.setUint16(26, nameBytes.length, true);
+                lv.setUint16(28, 0, true);
+                localHeader.set(nameBytes, 30);
+
+                const centralHeader = new Uint8Array(46 + nameBytes.length);
+                const cv = new DataView(centralHeader.buffer);
+                cv.setUint32(0, 0x02014b50, true);
+                cv.setUint16(4, 20, true);
+                cv.setUint16(6, 20, true);
+                cv.setUint16(8, 0x0800, true);
+                cv.setUint16(10, 0, true);
+                cv.setUint16(12, dosTime, true);
+                cv.setUint16(14, dosDate, true);
+                cv.setUint32(16, checksum, true);
+                cv.setUint32(20, dataBytes.length, true);
+                cv.setUint32(24, dataBytes.length, true);
+                cv.setUint16(28, nameBytes.length, true);
+                cv.setUint16(30, 0, true);
+                cv.setUint16(32, 0, true);
+                cv.setUint16(34, 0, true);
+                cv.setUint16(36, 0, true);
+                cv.setUint32(38, 0, true);
+                cv.setUint32(42, offset, true);
+                centralHeader.set(nameBytes, 46);
+
+                localParts.push(localHeader, dataBytes);
+                centralParts.push(centralHeader);
+                offset += localHeader.length + dataBytes.length;
+            }
+
+            let centralSize = 0;
+            for (const part of centralParts) centralSize += part.length;
+
+            const endRecord = new Uint8Array(22);
+            const ev = new DataView(endRecord.buffer);
+            ev.setUint32(0, 0x06054b50, true);
+            ev.setUint16(4, 0, true);
+            ev.setUint16(6, 0, true);
+            ev.setUint16(8, entries.length, true);
+            ev.setUint16(10, entries.length, true);
+            ev.setUint32(12, centralSize, true);
+            ev.setUint32(16, offset, true);
+            ev.setUint16(20, 0, true);
+
+            return new Blob([...localParts, ...centralParts, endRecord], { type: 'application/zip' });
+        }
+
+        async function exportAllNotesZip() {
+            const entries = [];
+            const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
+            for (const key of sortedKeys) {
+                const note = state.notes[key];
+                entries.push({ name: `${key}.md`, content: note?.content || '', updatedAt: note?.updatedAt });
+            }
+            if (state.template && state.template.trim().length > 0) {
+                entries.push({
+                    name: state.templateName || DEFAULT_TEMPLATE_NAME,
+                    content: state.template,
+                    updatedAt: state.templateUpdatedAt
+                });
+            }
+            if (entries.length === 0) {
+                showToast('Aucune note à exporter');
+                return;
+            }
+            const blob = createZipBlob(entries);
+            const filename = `lunamd-notes-${getTodayKey()}.zip`;
+            const file = new File([blob], filename, { type: 'application/zip' });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file], title: filename });
+                    showToast(`${entries.length} fichier(s) exporté(s) en .zip`);
+                    return;
+                } catch (e) {
+                    if (e.name === 'AbortError') return;
+                }
+            }
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast(`${entries.length} fichier(s) exporté(s) en .zip`);
         }
 
         // --- MODÈLE DE NOTE ---

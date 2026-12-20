@@ -15,7 +15,8 @@
     <meta property="og:description" content="Application de notes quotidiennes Markdown mobile-first avec glassmorphisme et sauvegarde JSON locale." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -41,7 +42,13 @@
           var target = e.target;
           if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
             var src = target.src || target.href || '';
-            if (src && src.indexOf('fonts.google') !== -1) {
+            if (
+              src &&
+              (src.indexOf('fonts.google') !== -1 ||
+                src.indexOf('manifest.webmanifest') !== -1 ||
+                src.indexOf('favicon') !== -1 ||
+                src.indexOf('apple-touch-icon') !== -1)
+            ) {
               return;
             }
             showBootError('Fichier introuvable : ' + (src || target.tagName));

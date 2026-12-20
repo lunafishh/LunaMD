@@ -21,6 +21,7 @@ import {
 import {
   DEFAULT_TEMPLATE_NAME,
   buildBackupJson,
+  buildNotesZipBlob,
   defaultTemplate,
   formatDateKey,
   formatShortFR,
@@ -459,6 +460,34 @@ export default function App() {
     URL.revokeObjectURL(url);
     showToast(`${filename} exporté`);
   };
+
+  const handleExportAllZip = useCallback(async () => {
+    const { blob, count } = buildNotesZipBlob(stateRef.current);
+    if (count === 0) {
+      showToast('Aucune note à exporter');
+      return;
+    }
+    const filename = `lunamd-notes-${getTodayKey()}.zip`;
+    const file = new File([blob], filename, { type: 'application/zip' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        showToast(`${count} fichier(s) exporté(s) en .zip`);
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`${count} fichier(s) exporté(s) en .zip`);
+  }, [showToast]);
 
   // Template handlers
   const handleEditTemplate = useCallback(() => {
@@ -935,6 +964,7 @@ export default function App() {
         onRenameTemplate={handleRenameTemplate}
         onImportMd={handleImportMd}
         onExportMd={exportCurrentMd}
+        onExportAllZip={() => void handleExportAllZip()}
       />
 
       {/* Toasts glassmorphiques */}

@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import {
   Database,
   Download,
+  FileArchive,
   FileText,
   Pencil,
   Upload,
   X,
 } from 'lucide-react';
 import { formatDateTimeFR } from '../lib/luna';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type BackupImportMode = 'merge' | 'replace';
 
@@ -28,6 +30,7 @@ interface SettingsModalProps {
   onRenameTemplate: (name: string) => void;
   onImportMd: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onExportMd: () => void;
+  onExportAllZip: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -47,6 +50,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRenameTemplate,
   onImportMd,
   onExportMd,
+  onExportAllZip,
 }) => {
   const [importMode, setImportMode] = useState<BackupImportMode>('merge');
   const [confirmApply, setConfirmApply] = useState(false);
@@ -87,6 +91,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Contenu */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          {/* Installation PWA (masqué si déjà installé) */}
+          <PWAInstallButton />
+
           {/* Apparence */}
           <div className="flex items-center justify-between gap-3 pb-4 border-b border-black/[0.07] dark:border-white/[0.09]">
             <div>
@@ -317,6 +324,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>Exporter .md</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={onExportAllZip}
+              className="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap"
+            >
+              <FileArchive className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Tout exporter (.zip)</span>
+            </button>
           </section>
         </div>
       </div>
