@@ -9,7 +9,7 @@ export const DRIVE_FOLDER_NAME = 'LunaMD';
 
 export const DRIVE_SCOPES: Record<DriveScopeMode, string> = {
   'drive.file': 'https://www.googleapis.com/auth/drive.file',
-  drive: 'https://www.googleapis.com/auth/drive.file',
+  drive: 'https://www.googleapis.com/auth/drive',
 };
 
 export interface DriveFolderMeta {
@@ -101,7 +101,7 @@ export function requestGoogleToken(
     return false;
   }
 
-  const scope = DRIVE_SCOPES[scopeMode] || DRIVE_SCOPES['drive.file'];
+  const scope = DRIVE_SCOPES[scopeMode] || DRIVE_SCOPES.drive;
   const client = oauth2.initTokenClient({
     client_id: clientId,
     scope,
@@ -119,7 +119,7 @@ export function requestGoogleToken(
     },
   });
 
-  client.requestAccessToken({ prompt: '' });
+  client.requestAccessToken({ prompt: 'consent' });
   return true;
 }
 
@@ -186,6 +186,8 @@ export async function findOrCreateDriveFolder(
     fields: 'files(id, name)',
     pageSize: '1',
     orderBy: 'createdTime',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
   });
 
   const res = await driveFetch(
@@ -214,6 +216,8 @@ export async function listDriveFoldersApi(
     fields: 'files(id, name)',
     pageSize: '100',
     orderBy: 'name',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
   });
   const res = await driveFetch(
     token,
@@ -332,7 +336,7 @@ export async function downloadDriveFile(
 ): Promise<string> {
   const res = await driveFetch(
     token,
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
     {},
     onUnauthorized
   );

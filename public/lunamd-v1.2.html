@@ -713,7 +713,7 @@
         const STORAGE_KEY = 'lunamd_v1_data';
         const GOOGLE_CLIENT_ID = '907873530674-60umvae2ii8nk3odibcvfhgoidqh000k.apps.googleusercontent.com';
         const GOOGLE_APP_ID = '907873530674';
-        const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+        const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
         const DRIVE_FOLDER_NAME = 'LunaMD';
         const AUTO_SYNC_DEBOUNCE_MS = 1500;
 
@@ -1452,7 +1452,7 @@
                 });
             }
 
-            tokenClient.requestAccessToken({ prompt: '' });
+            tokenClient.requestAccessToken({ prompt: 'consent' });
         }
 
         function disconnectDrive() {
@@ -1502,7 +1502,7 @@
             const targetName = (state.drive.folderName || DRIVE_FOLDER_NAME).trim() || DRIVE_FOLDER_NAME;
             const escaped = targetName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${escaped}' and trashed = false`;
-            const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '1', orderBy: 'createdTime' });
+            const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '1', orderBy: 'createdTime', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
             const findRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
             if (findRes.ok) {
                 const found = await findRes.json();
@@ -1587,7 +1587,7 @@
             renderDriveFolders();
             try {
                 const q = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-                const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '100', orderBy: 'name' });
+                const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '100', orderBy: 'name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
                 const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
                 if (!res.ok) {
                     const errBody = await res.json().catch(() => ({}));
@@ -1850,7 +1850,7 @@
 
                 for (const file of remoteFiles) {
                     if (!file.name || !file.name.toLowerCase().endsWith('.md')) continue;
-                    const m = file.name.match(/^(\d{4}-\d{2}-\d{2})\.md$/);
+                    const m = file.name.match(/^(\d{4}-\d{2}-\d{2})\.md$/i);
                     if (!m) continue;
                     const dateKey = m[1];
                     const prev = remoteByDate[dateKey];
@@ -1863,9 +1863,10 @@
                     const localNote = state.notes[dateKey];
                     const remoteMs = new Date(file.modifiedTime).getTime();
                     const localMs = localNote?.updatedAt ? new Date(localNote.updatedAt).getTime() : 0;
+                    const isUntouchedTemplate = Boolean(localNote) && !localNote.driveFileId && !localNote.lastSyncedAt && (localNote.content || '').trim() === defaultTemplate(dateKey).trim();
 
-                    if (!localNote || remoteMs > localMs + 500) {
-                        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`);
+                    if (!localNote || isUntouchedTemplate || remoteMs > localMs + 500) {
+                        const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`);
                         if (!res.ok) {
                             throw new Error(`Téléchargement impossible (${file.name})`);
                         }
@@ -1887,6 +1888,9 @@
                 const localKeys = Object.keys(state.notes);
                 for (const dateKey of localKeys) {
                     const note = state.notes[dateKey];
+                    const isUntouchedTemplate = !note.driveFileId && !note.lastSyncedAt && (note.content || '').trim() === defaultTemplate(dateKey).trim();
+                    if (isUntouchedTemplate) continue;
+
                     const localMs = note.updatedAt ? new Date(note.updatedAt).getTime() : 0;
                     const syncedMs = note.lastSyncedAt ? new Date(note.lastSyncedAt).getTime() : 0;
                     const remoteFile = remoteByDate[dateKey];

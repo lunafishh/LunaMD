@@ -298,7 +298,7 @@ export default function App() {
 
         for (const file of remoteFiles) {
           if (!file.name || !file.name.toLowerCase().endsWith('.md')) continue;
-          const m = file.name.match(/^(\d{4}-\d{2}-\d{2})\.md$/);
+          const m = file.name.match(/^(\d{4}-\d{2}-\d{2})\.md$/i);
           if (!m) continue;
           const dateKey = m[1];
           const prev = remoteByDate[dateKey];
@@ -314,8 +314,13 @@ export default function App() {
           const localNote = nextNotes[dateKey];
           const remoteMs = new Date(file.modifiedTime).getTime();
           const localMs = localNote?.updatedAt ? new Date(localNote.updatedAt).getTime() : 0;
+          const isUntouchedTemplate =
+            Boolean(localNote) &&
+            !localNote.driveFileId &&
+            !localNote.lastSyncedAt &&
+            localNote.content.trim() === defaultTemplate(dateKey).trim();
 
-          if (!localNote || remoteMs > localMs + 500) {
+          if (!localNote || isUntouchedTemplate || remoteMs > localMs + 500) {
             const text = await downloadDriveFile(token, file.id, handleUnauthorized);
             nextNotes[dateKey] = {
               content: text,
@@ -332,6 +337,12 @@ export default function App() {
         // PUSH
         for (const dateKey of Object.keys(nextNotes)) {
           const note = nextNotes[dateKey];
+          const isUntouchedTemplate =
+            !note.driveFileId &&
+            !note.lastSyncedAt &&
+            note.content.trim() === defaultTemplate(dateKey).trim();
+          if (isUntouchedTemplate) continue;
+
           const localMs = note.updatedAt ? new Date(note.updatedAt).getTime() : 0;
           const syncedMs = note.lastSyncedAt ? new Date(note.lastSyncedAt).getTime() : 0;
           const remoteFile = remoteByDate[dateKey];
@@ -590,7 +601,7 @@ export default function App() {
 
     requestGoogleToken(
       GOOGLE_CLIENT_ID,
-      'drive.file',
+      'drive',
       (token, expiresAt) => {
         setDriveToken(token);
         setDriveTokenExpiresAt(expiresAt);
