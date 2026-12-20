@@ -626,98 +626,21 @@
 
                     <!-- Détail statut synchro -->
                     <div id="sync-status-box" class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed">
-                        <p id="sync-status-detail" class="text-zen-muted dark:text-zen-darkMuted">Hors ligne ou non connecté : vos notes restent sauvegardées localement sur cet appareil.</p>
-                    </div>
-
-                    <!-- Client ID Google Cloud -->
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <label for="drive-client-id" class="block text-xs font-semibold">Client ID Google Cloud</label>
-                            <button type="button" id="btn-toggle-tutorial" onclick="toggleDriveTutorial()" aria-expanded="false" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition whitespace-nowrap">
-                                <i class="ph ph-question text-sm"></i>
-                                <span id="btn-toggle-tutorial-label">Tutoriel</span>
-                            </button>
-                        </div>
-                        <input id="drive-client-id" type="text" autocomplete="off" spellcheck="false"
-                            oninput="saveDriveConfigFromInputs()"
-                            placeholder="123456789-abc.apps.googleusercontent.com"
-                            class="w-full px-3 py-2.5 text-xs font-mono rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
-                        <div id="drive-tutorial-panel" class="hidden p-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.055] border border-black/[0.07] dark:border-white/[0.10] space-y-2.5 text-xs leading-relaxed text-zen-text/90 dark:text-zen-darkText/90">
-                            <div class="flex items-center justify-between gap-2">
-                                <p class="font-semibold">Configurer Google Drive (2 min)</p>
-                                <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap">
-                                    <span>Ouvrir la console</span>
-                                    <i class="ph ph-arrow-square-out text-xs"></i>
-                                </a>
-                            </div>
-                            <ol class="list-decimal pl-4 space-y-1.5 text-[11.5px]">
-                                <li>Créez ou sélectionnez un projet dans <strong>Google Cloud Console</strong>.</li>
-                                <li>Dans <strong>API et services → Bibliothèque</strong>, activez <strong>Google Drive API</strong>.</li>
-                                <li>Dans <strong>Écran de consentement OAuth</strong> (<em>Externe</em>), remplissez les champs requis et ajoutez votre adresse Google dans <strong>Utilisateurs tests</strong>.</li>
-                                <li class="space-y-1">
-                                    <span>Dans <strong>Identifiants → Créer → ID client OAuth</strong> (<em>Application Web</em>), ajoutez cette URL dans <strong>Origines JavaScript autorisées</strong> :</span>
-                                    <div class="flex items-center gap-1.5 pt-0.5">
-                                        <code id="tutorial-origin-display" class="flex-1 min-w-0 truncate px-2 py-1 rounded-lg bg-white/70 dark:bg-black/30 border border-black/[0.08] dark:border-white/[0.10] font-mono text-[11px] select-all"></code>
-                                        <button type="button" onclick="copyCurrentOrigin()" class="glass-chip-btn px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0">
-                                            <i class="ph ph-copy text-xs"></i>
-                                            <span>Copier</span>
-                                        </button>
-                                    </div>
-                                </li>
-                                <li>Collez le <strong>Client ID</strong> (<span class="font-mono">*.apps.googleusercontent.com</span>) ci-dessus, connectez-vous puis cliquez sur <strong>Créer le dossier</strong> (ou passez le scope sur <span class="font-mono">drive</span> pour coller l'ID d'un dossier existant).</li>
-                            </ol>
-                        </div>
-                    </div>
-
-                    <!-- Scope OAuth -->
-                    <div class="space-y-1.5">
-                        <label for="drive-scope-mode" class="block text-xs font-semibold">Portée d'accès (scope)</label>
-                        <select id="drive-scope-mode" onchange="handleScopeChange()"
-                            class="w-full px-3 py-2.5 text-xs rounded-xl bg-white/70 dark:bg-slate-900/70 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
-                            <option value="drive.file">drive.file — Restreint aux fichiers LunaMD (recommandé)</option>
-                            <option value="drive">drive — Accès complet (pour un dossier déjà existant)</option>
-                        </select>
-                        <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-snug">
-                            Avec <span class="font-mono">drive.file</span>, créez le dossier depuis LunaMD ci-dessous. Pour un dossier déjà créé manuellement dans Drive, sélectionnez <span class="font-mono">drive</span>.
-                        </p>
-                    </div>
-
-                    <!-- Dossier unique cible -->
-                    <div class="space-y-2">
-                        <label for="drive-folder-id" class="block text-xs font-semibold">Dossier unique cible (folderId)</label>
-                        <div class="flex gap-2">
-                            <input id="drive-folder-id" type="text" autocomplete="off" spellcheck="false"
-                                oninput="saveDriveConfigFromInputs()"
-                                placeholder="Ex. 1AbCdeFgHiJkLmNoPqRsTuVwXyZ"
-                                class="flex-1 min-w-0 px-3 py-2.5 text-xs font-mono rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
-                            <button type="button" onclick="copyFolderId()" title="Copier folderId" aria-label="Copier folderId" class="glass-chip-btn px-3 rounded-xl text-xs hover:bg-black/5 dark:hover:bg-white/10 transition flex-shrink-0">
-                                <i class="ph ph-copy text-sm"></i>
-                            </button>
-                        </div>
-                        <div class="flex gap-2">
-                            <input id="drive-folder-name" type="text" autocomplete="off"
-                                oninput="saveDriveConfigFromInputs()"
-                                placeholder="Notes quotidienne"
-                                class="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
-                            <button type="button" id="btn-create-folder" onclick="createDriveFolder()" class="glass-chip-btn px-3 py-2 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap flex items-center gap-1.5 flex-shrink-0">
-                                <i class="ph-bold ph-folder-plus text-zen-accent text-sm"></i>
-                                <span>Créer le dossier</span>
-                            </button>
-                        </div>
+                        <p id="sync-status-detail" class="text-zen-muted dark:text-zen-darkMuted">Connectez votre compte Google pour sauvegarder automatiquement vos notes dans un dossier LunaMD sur Google Drive.</p>
                     </div>
 
                     <!-- Actions connexion & synchronisation -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                        <button type="button" id="btn-drive-auth" onclick="handleDriveAuthClick()" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-white text-slate-900 border border-black/10 shadow-sm hover:bg-slate-50 active:scale-[0.98] transition flex items-center justify-center gap-2 whitespace-nowrap">
+                    <div class="flex flex-col gap-2.5">
+                        <button type="button" id="btn-drive-auth" onclick="handleDriveAuthClick()" class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-white dark:bg-white text-slate-900 border border-black/10 shadow-sm hover:bg-slate-50 active:scale-[0.98] transition flex items-center justify-center gap-2.5 whitespace-nowrap disabled:opacity-60">
                             <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                                 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
                                 <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
                                 <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
                                 <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
                             </svg>
-                            <span id="btn-drive-auth-label">Se connecter à Google</span>
+                            <span id="btn-drive-auth-label">Se connecter avec Google</span>
                         </button>
-                        <button type="button" id="btn-sync-now" onclick="syncNow()" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50">
+                        <button type="button" id="btn-sync-now" onclick="syncNow()" class="hidden w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50">
                             <i id="sync-now-icon" class="ph-bold ph-arrows-clockwise text-sm"></i>
                             <span id="sync-now-label">Synchroniser maintenant</span>
                         </button>
@@ -733,10 +656,6 @@
                             <span class="switch-thumb"></span>
                         </button>
                     </div>
-
-                    <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted pt-1">
-                        Origine actuelle à autoriser dans Google Cloud : <span id="current-origin-display" class="font-mono select-all text-zen-text dark:text-zen-darkText"></span>
-                    </p>
                 </section>
             </div>
         </div>
@@ -747,10 +666,9 @@
 
     <script>
         const STORAGE_KEY = 'lunamd_v1_data';
-        const DRIVE_SCOPES = {
-            'drive.file': 'https://www.googleapis.com/auth/drive.file',
-            'drive': 'https://www.googleapis.com/auth/drive'
-        };
+        const GOOGLE_CLIENT_ID = '907873530674-60umvae2ii8nk3odibcvfhgoidqh000k.apps.googleusercontent.com';
+        const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+        const DRIVE_FOLDER_NAME = 'LunaMD';
         const AUTO_SYNC_DEBOUNCE_MS = 1500;
 
         let state = {
@@ -831,8 +749,6 @@
             applyTheme();
             syncSettingsInputsFromState();
             updateSyncUI();
-
-            document.getElementById('current-origin-display').textContent = window.location.origin || 'file://';
 
             const params = new URLSearchParams(window.location.search);
             const paramDate = params.get('date');
@@ -1313,51 +1229,8 @@
         }
 
         function syncSettingsInputsFromState() {
-            document.getElementById('drive-client-id').value = state.drive.clientId || '';
-            document.getElementById('drive-folder-id').value = state.drive.folderId || '';
-            document.getElementById('drive-folder-name').value = state.drive.folderName || 'Notes quotidienne';
-            document.getElementById('drive-scope-mode').value = DRIVE_SCOPES[state.drive.scopeMode] ? state.drive.scopeMode : 'drive.file';
-            const tutOrigin = document.getElementById('tutorial-origin-display');
-            if (tutOrigin) tutOrigin.textContent = window.location.origin || 'file://';
             updateSwitchEl('auto-sync-switch', !!state.drive.autoSync);
             updateSwitchEl('theme-switch', !!state.darkMode);
-        }
-
-        function toggleDriveTutorial() {
-            const panel = document.getElementById('drive-tutorial-panel');
-            const btn = document.getElementById('btn-toggle-tutorial');
-            const label = document.getElementById('btn-toggle-tutorial-label');
-            const isHidden = panel.classList.contains('hidden');
-            panel.classList.toggle('hidden', !isHidden);
-            btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
-            label.textContent = isHidden ? 'Masquer le tutoriel' : 'Tutoriel';
-        }
-
-        function copyCurrentOrigin() {
-            const origin = window.location.origin || '';
-            if (!origin) return;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(origin).then(() => showToast('Origine copiée')).catch(() => showToast('Copie impossible'));
-            }
-        }
-
-        function saveDriveConfigFromInputs() {
-            state.drive.clientId = document.getElementById('drive-client-id').value.trim();
-            state.drive.folderId = document.getElementById('drive-folder-id').value.trim();
-            state.drive.folderName = document.getElementById('drive-folder-name').value.trim() || 'Notes quotidienne';
-            state.drive.scopeMode = document.getElementById('drive-scope-mode').value;
-            saveState();
-            updateSyncUI();
-        }
-
-        function handleScopeChange() {
-            const newMode = document.getElementById('drive-scope-mode').value;
-            if (newMode !== state.drive.scopeMode && isTokenValid()) {
-                driveAccessToken = null;
-                driveTokenExpiresAt = 0;
-                showToast('Portée modifiée : reconnectez-vous à Google Drive');
-            }
-            saveDriveConfigFromInputs();
         }
 
         function toggleAutoSync() {
@@ -1365,17 +1238,6 @@
             updateSwitchEl('auto-sync-switch', state.drive.autoSync);
             saveState();
             showToast(state.drive.autoSync ? 'Synchro automatique activée' : 'Synchro automatique désactivée');
-        }
-
-        function copyFolderId() {
-            const id = state.drive.folderId;
-            if (!id) {
-                showToast('Aucun folderId à copier');
-                return;
-            }
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(id).then(() => showToast('folderId copié')).catch(() => showToast('Copie impossible'));
-            }
         }
 
         function updateSwitchEl(id, on) {
@@ -1391,7 +1253,7 @@
         }
 
         function isDriveReady() {
-            return navigator.onLine && isTokenValid() && !!state.drive.folderId;
+            return navigator.onLine && isTokenValid();
         }
 
         function setSyncStatus(status, message) {
@@ -1407,6 +1269,7 @@
         function updateSyncUI() {
             const connected = isTokenValid();
             const offline = !navigator.onLine;
+            const authBtn = document.getElementById('btn-drive-auth');
             const authLabel = document.getElementById('btn-drive-auth-label');
             const syncBtn = document.getElementById('btn-sync-now');
             const syncIcon = document.getElementById('sync-now-icon');
@@ -1416,14 +1279,17 @@
             const sbIcon = document.getElementById('sidebar-sync-icon');
             const sbLabel = document.getElementById('sidebar-sync-label');
 
-            authLabel.textContent = connected ? 'Se déconnecter' : 'Se connecter à Google';
-            syncBtn.disabled = isSyncing || offline || !connected || !state.drive.folderId;
+            authBtn.disabled = isSyncing;
+            authLabel.textContent = connected ? 'Se déconnecter de Google' : 'Se connecter avec Google';
+            syncBtn.classList.toggle('hidden', !connected);
+            syncBtn.classList.toggle('flex', connected);
+            syncBtn.disabled = isSyncing || offline || !connected;
             syncIcon.className = isSyncing ? 'ph-bold ph-arrows-clockwise text-sm animate-spin-slow' : 'ph-bold ph-arrows-clockwise text-sm';
 
             if (isSyncing) {
                 modalIcon.className = 'ph-bold ph-arrows-clockwise text-sm text-zen-accent animate-spin-slow';
                 modalText.textContent = 'Synchro en cours…';
-                detail.textContent = 'Synchronisation bidirectionnelle avec Google Drive en cours…';
+                detail.textContent = 'Synchronisation avec votre dossier Google Drive « LunaMD »…';
                 sbIcon.className = 'ph-bold ph-arrows-clockwise text-xs text-zen-accent animate-spin-slow';
                 sbLabel.textContent = 'Synchro…';
                 return;
@@ -1432,7 +1298,7 @@
             if (offline) {
                 modalIcon.className = 'ph ph-wifi-slash text-sm text-amber-500';
                 modalText.textContent = 'Hors ligne';
-                detail.textContent = 'Connexion réseau absente. LunaMD continue de sauvegarder vos notes en local.';
+                detail.textContent = 'Connexion réseau absente. Vos notes continuent d’être sauvegardées en local.';
                 sbIcon.className = 'ph ph-wifi-slash text-xs text-amber-500';
                 sbLabel.textContent = 'Hors ligne';
                 return;
@@ -1451,8 +1317,8 @@
                 modalIcon.className = 'ph ph-cloud-slash text-sm text-zen-muted dark:text-zen-darkMuted';
                 modalText.textContent = 'Non connecté';
                 detail.textContent = state.drive.lastSyncAt
-                    ? `Déconnecté (dernière synchro : ${formatTimeFR(state.drive.lastSyncAt)}). Vos notes restent enregistrées en local.`
-                    : 'Non connecté : vos notes restent sauvegardées localement sur cet appareil.';
+                    ? `Déconnecté (dernière synchro : ${formatTimeFR(state.drive.lastSyncAt)}). Vos notes restent enregistrées sur cet appareil.`
+                    : 'Connectez votre compte Google pour sauvegarder automatiquement vos notes dans un dossier LunaMD sur Google Drive.';
                 sbIcon.className = 'ph ph-cloud text-xs';
                 sbLabel.textContent = 'Local';
                 return;
@@ -1462,13 +1328,11 @@
             modalText.textContent = 'Connecté';
             if (state.drive.lastSyncAt) {
                 const t = formatTimeFR(state.drive.lastSyncAt);
-                detail.textContent = `Dernière synchronisation réussie à ${t}. ${state.drive.lastSyncMessage ? state.drive.lastSyncMessage : ''}`.trim();
+                detail.textContent = `Dernière synchronisation réussie à ${t}${state.drive.lastSyncMessage ? ` · ${state.drive.lastSyncMessage}` : ''}`;
                 sbIcon.className = 'ph-bold ph-cloud-check text-xs text-zen-accent';
                 sbLabel.textContent = t;
             } else {
-                detail.textContent = state.drive.folderId
-                    ? 'Connecté à Google Drive. Cliquez sur « Synchroniser maintenant » pour lancer la première synchro.'
-                    : 'Connecté à Google Drive. Collez un folderId ou cliquez sur « Créer le dossier ».';
+                detail.textContent = 'Connecté à votre dossier Google Drive « LunaMD ».';
                 sbIcon.className = 'ph-bold ph-cloud-check text-xs text-zen-accent';
                 sbLabel.textContent = 'Prêt';
             }
@@ -1483,12 +1347,6 @@
         }
 
         function connectDrive() {
-            saveDriveConfigFromInputs();
-            if (!state.drive.clientId) {
-                showToast('Renseignez le Client ID Google Cloud');
-                document.getElementById('drive-client-id').focus();
-                return;
-            }
             if (!navigator.onLine) {
                 showToast('Mode hors ligne : impossible de se connecter');
                 return;
@@ -1499,13 +1357,10 @@
                 return;
             }
 
-            const scope = DRIVE_SCOPES[state.drive.scopeMode] || DRIVE_SCOPES['drive.file'];
-            const key = `${state.drive.clientId}::${scope}`;
-
-            if (!tokenClient || tokenClientKey !== key) {
+            if (!tokenClient) {
                 tokenClient = google.accounts.oauth2.initTokenClient({
-                    client_id: state.drive.clientId,
-                    scope: scope,
+                    client_id: GOOGLE_CLIENT_ID,
+                    scope: DRIVE_SCOPE,
                     callback: (resp) => {
                         if (resp.error) {
                             setSyncStatus('error', resp.error_description || resp.error);
@@ -1520,16 +1375,13 @@
                         saveState();
                         updateSyncUI();
                         showToast('Connecté à Google Drive');
-                        if (state.drive.folderId) {
-                            syncNow();
-                        }
+                        syncNow();
                     },
                     error_callback: (err) => {
                         const msg = (err && err.message) ? err.message : 'Fenêtre de connexion fermée ou bloquée';
                         setSyncStatus('error', msg);
                     }
                 });
-                tokenClientKey = key;
             }
 
             tokenClient.requestAccessToken({ prompt: '' });
@@ -1573,45 +1425,35 @@
             return res;
         }
 
-        async function createDriveFolder() {
-            saveDriveConfigFromInputs();
-            if (!isTokenValid()) {
-                showToast('Connectez-vous d\'abord à Google Drive');
-                return;
-            }
-            if (!navigator.onLine) {
-                showToast('Mode hors ligne');
-                return;
-            }
-
-            const btn = document.getElementById('btn-create-folder');
-            btn.disabled = true;
-            try {
-                const name = state.drive.folderName || 'Notes quotidienne';
-                const res = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name,
-                        mimeType: 'application/vnd.google-apps.folder'
-                    })
-                });
-                if (!res.ok) {
-                    const errBody = await res.json().catch(() => ({}));
-                    throw new Error(errBody.error?.message || `Erreur HTTP ${res.status}`);
+        async function ensureDriveFolder(forceRefresh = false) {
+            if (state.drive.folderId && !forceRefresh) return state.drive.folderId;
+            const escaped = DRIVE_FOLDER_NAME.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${escaped}' and trashed = false`;
+            const params = new URLSearchParams({ q, fields: 'files(id, name)', pageSize: '1', orderBy: 'createdTime' });
+            const findRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+            if (findRes.ok) {
+                const found = await findRes.json();
+                if (found.files && found.files.length > 0 && found.files[0].id) {
+                    state.drive.folderId = found.files[0].id;
+                    state.drive.folderName = found.files[0].name || DRIVE_FOLDER_NAME;
+                    saveState();
+                    return state.drive.folderId;
                 }
-                const folder = await res.json();
-                state.drive.folderId = folder.id;
-                document.getElementById('drive-folder-id').value = folder.id;
-                saveState();
-                updateSyncUI();
-                showToast(`Dossier « ${folder.name} » créé`);
-            } catch (err) {
-                setSyncStatus('error', err.message || 'Impossible de créer le dossier');
-                showToast('Erreur création dossier');
-            } finally {
-                btn.disabled = false;
             }
+            const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
+            });
+            if (!createRes.ok) {
+                const errBody = await createRes.json().catch(() => ({}));
+                throw new Error(errBody.error?.message || `Erreur création dossier (${createRes.status})`);
+            }
+            const folder = await createRes.json();
+            state.drive.folderId = folder.id;
+            state.drive.folderName = folder.name || DRIVE_FOLDER_NAME;
+            saveState();
+            return folder.id;
         }
 
         async function listDriveFilesInFolder(folderId) {
@@ -1710,11 +1552,7 @@
                 return;
             }
             if (!isTokenValid()) {
-                showToast('Connectez-vous à Google Drive');
-                return;
-            }
-            if (!state.drive.folderId) {
-                showToast('Définissez un folderId dans Paramètres');
+                showToast('Connectez-vous avec Google');
                 return;
             }
 
@@ -1726,8 +1564,19 @@
             let pushed = 0;
 
             try {
-                // 1. PULL : lister uniquement les fichiers du dossier cible
-                const remoteFiles = await listDriveFilesInFolder(state.drive.folderId);
+                // 1. PULL : lister uniquement les fichiers du dossier LunaMD
+                const folderId = await ensureDriveFolder();
+                let remoteFiles;
+                try {
+                    remoteFiles = await listDriveFilesInFolder(folderId);
+                } catch (err) {
+                    if (err && String(err.message).includes('(404)')) {
+                        const newFolderId = await ensureDriveFolder(true);
+                        remoteFiles = await listDriveFilesInFolder(newFolderId);
+                    } else {
+                        throw err;
+                    }
+                }
                 const remoteByDate = {};
 
                 for (const file of remoteFiles) {
@@ -1826,6 +1675,7 @@
             isSyncing = true;
             updateSyncUI();
             try {
+                await ensureDriveFolder();
                 const uploaded = await uploadNoteToDrive(dateKey, note);
                 note.driveFileId = uploaded.id;
                 note.lastSyncedAt = uploaded.modifiedTime || new Date().toISOString();

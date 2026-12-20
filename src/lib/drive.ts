@@ -1,8 +1,13 @@
 import type { DriveScopeMode, NoteRecord } from './luna';
 
+export const GOOGLE_CLIENT_ID =
+  '907873530674-60umvae2ii8nk3odibcvfhgoidqh000k.apps.googleusercontent.com';
+
+export const DRIVE_FOLDER_NAME = 'LunaMD';
+
 export const DRIVE_SCOPES: Record<DriveScopeMode, string> = {
   'drive.file': 'https://www.googleapis.com/auth/drive.file',
-  drive: 'https://www.googleapis.com/auth/drive',
+  drive: 'https://www.googleapis.com/auth/drive.file',
 };
 
 export interface DriveFileMeta {
@@ -118,7 +123,7 @@ export async function createDriveFolderApi(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: folderName.trim() || 'Notes quotidienne',
+        name: folderName.trim() || DRIVE_FOLDER_NAME,
         mimeType: 'application/vnd.google-apps.folder',
       }),
     },
@@ -129,6 +134,37 @@ export async function createDriveFolderApi(
     throw new Error(errBody?.error?.message || `Erreur HTTP ${res.status}`);
   }
   return (await res.json()) as { id: string; name: string };
+}
+
+export async function findOrCreateDriveFolder(
+  token: string,
+  folderName: string = DRIVE_FOLDER_NAME,
+  onUnauthorized?: () => void
+): Promise<{ id: string; name: string }> {
+  const targetName = folderName.trim() || DRIVE_FOLDER_NAME;
+  const escaped = targetName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${escaped}' and trashed = false`;
+  const params = new URLSearchParams({
+    q,
+    fields: 'files(id, name)',
+    pageSize: '1',
+    orderBy: 'createdTime',
+  });
+
+  const res = await driveFetch(
+    token,
+    `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+    {},
+    onUnauthorized
+  );
+  if (res.ok) {
+    const data = (await res.json()) as { files?: { id: string; name: string }[] };
+    if (data.files && data.files.length > 0 && data.files[0].id) {
+      return data.files[0];
+    }
+  }
+
+  return await createDriveFolderApi(token, targetName, onUnauthorized);
 }
 
 export async function listDriveMarkdownFiles(

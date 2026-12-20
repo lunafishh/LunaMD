@@ -33,7 +33,7 @@ export const STORAGE_KEY = 'lunamd_v1_data';
 export const DEFAULT_DRIVE_CONFIG: DriveConfig = {
   clientId: '',
   folderId: '',
-  folderName: 'Notes quotidienne',
+  folderName: 'LunaMD',
   scopeMode: 'drive.file',
   autoSync: true,
   lastSyncAt: null,

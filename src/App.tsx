@@ -40,13 +40,14 @@ import {
   saveLunaState,
   toggleCheckboxInMarkdown,
   type DriveConfig,
-  type DriveScopeMode,
   type LunaState,
   type NoteRecord,
 } from './lib/luna';
 import {
-  createDriveFolderApi,
+  DRIVE_FOLDER_NAME,
+  GOOGLE_CLIENT_ID,
   downloadDriveFile,
+  findOrCreateDriveFolder,
   listDriveMarkdownFiles,
   requestGoogleToken,
   revokeGoogleToken,
@@ -97,7 +98,6 @@ export default function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -159,20 +159,39 @@ export default function App() {
     tokenExpRef.current = 0;
   }, []);
 
+  const ensureDriveFolderId = useCallback(
+    async (token: string, forceRefresh = false): Promise<string> => {
+      const existingId = stateRef.current.drive.folderId.trim();
+      if (existingId && !forceRefresh) return existingId;
+      const folder = await findOrCreateDriveFolder(token, DRIVE_FOLDER_NAME, handleUnauthorized);
+      persistState((prev) => ({
+        ...prev,
+        drive: {
+          ...prev.drive,
+          folderId: folder.id,
+          folderName: folder.name || DRIVE_FOLDER_NAME,
+        },
+      }));
+      return folder.id;
+    },
+    [handleUnauthorized, persistState]
+  );
+
   const pushSingleNote = useCallback(
     async (dateKey: string, notify: boolean) => {
       const token = tokenRef.current;
       const valid = Boolean(token && Date.now() < tokenExpRef.current);
       const current = stateRef.current;
-      if (!navigator.onLine || !valid || !token || !current.drive.folderId.trim()) return;
+      if (!navigator.onLine || !valid || !token) return;
       const note = current.notes[dateKey];
       if (!note) return;
 
       setIsSyncing(true);
       try {
+        const folderId = await ensureDriveFolderId(token);
         const uploaded = await uploadNoteToDriveApi(
           token,
-          current.drive.folderId.trim(),
+          folderId,
           dateKey,
           note,
           handleUnauthorized
@@ -210,14 +229,14 @@ export default function App() {
         setIsSyncing(false);
       }
     },
-    [handleUnauthorized, persistState, showToast]
+    [ensureDriveFolderId, handleUnauthorized, persistState, showToast]
   );
 
   const scheduleAutoSync = useCallback(
     (dateKey: string) => {
       const current = stateRef.current;
       const valid = Boolean(tokenRef.current && Date.now() < tokenExpRef.current);
-      if (!current.drive.autoSync || !navigator.onLine || !valid || !current.drive.folderId.trim()) {
+      if (!current.drive.autoSync || !navigator.onLine || !valid) {
         return;
       }
       pendingDatesRef.current.add(dateKey);
@@ -237,8 +256,6 @@ export default function App() {
     async (explicitToken?: string) => {
       const token = explicitToken || tokenRef.current;
       const exp = explicitToken ? Date.now() + 60_000 : tokenExpRef.current;
-      const current = stateRef.current;
-      const folderId = current.drive.folderId.trim();
 
       if (isSyncing) return;
       if (!navigator.onLine) {
@@ -246,11 +263,7 @@ export default function App() {
         return;
       }
       if (!token || Date.now() >= exp) {
-        showToast('Connectez-vous à Google Drive');
-        return;
-      }
-      if (!folderId) {
-        showToast('Définissez un folderId dans Paramètres');
+        showToast('Connectez-vous avec Google');
         return;
       }
 
@@ -261,7 +274,19 @@ export default function App() {
       let pushed = 0;
 
       try {
-        const remoteFiles = await listDriveMarkdownFiles(token, folderId, handleUnauthorized);
+        let folderId = await ensureDriveFolderId(token);
+        let remoteFiles;
+        try {
+          remoteFiles = await listDriveMarkdownFiles(token, folderId, handleUnauthorized);
+        } catch (err) {
+          // If cached folderId was removed/trashed on Drive, locate or recreate it automatically
+          if (err instanceof Error && err.message.includes('(404)')) {
+            folderId = await ensureDriveFolderId(token, true);
+            remoteFiles = await listDriveMarkdownFiles(token, folderId, handleUnauthorized);
+          } else {
+            throw err;
+          }
+        }
         const remoteByDate: Record<string, (typeof remoteFiles)[number]> = {};
 
         for (const file of remoteFiles) {
@@ -352,7 +377,7 @@ export default function App() {
         pendingDatesRef.current.clear();
       }
     },
-    [handleUnauthorized, isSyncing, persistState, showToast]
+    [ensureDriveFolderId, handleUnauthorized, isSyncing, persistState, showToast]
   );
 
   // Navigation
@@ -415,7 +440,7 @@ export default function App() {
         e.preventDefault();
         setSaveLabel('Sauvegardé');
         const valid = Boolean(tokenRef.current && Date.now() < tokenExpRef.current);
-        if (navigator.onLine && valid && stateRef.current.drive.folderId.trim() && stateRef.current.drive.autoSync) {
+        if (navigator.onLine && valid && stateRef.current.drive.autoSync) {
           if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
           pushSingleNote(activeDate, true);
         } else {
@@ -540,14 +565,6 @@ export default function App() {
     }));
   };
 
-  const handleScopeChange = (scopeMode: DriveScopeMode) => {
-    if (scopeMode !== state.drive.scopeMode && isTokenValid) {
-      handleUnauthorized();
-      showToast('Portée modifiée : reconnectez-vous à Google Drive');
-    }
-    handleUpdateDrive({ scopeMode });
-  };
-
   const handleConnectToggle = () => {
     if (isTokenValid) {
       revokeGoogleToken(driveToken);
@@ -559,19 +576,14 @@ export default function App() {
       return;
     }
 
-    const clientId = state.drive.clientId.trim();
-    if (!clientId) {
-      showToast('Renseignez le Client ID Google Cloud');
-      return;
-    }
     if (!navigator.onLine) {
       showToast('Mode hors ligne : impossible de se connecter');
       return;
     }
 
     requestGoogleToken(
-      clientId,
-      state.drive.scopeMode,
+      GOOGLE_CLIENT_ID,
+      'drive.file',
       (token, expiresAt) => {
         setDriveToken(token);
         setDriveTokenExpiresAt(expiresAt);
@@ -579,54 +591,13 @@ export default function App() {
         tokenExpRef.current = expiresAt;
         handleUpdateDrive({ lastSyncStatus: 'connected', lastSyncMessage: '' });
         showToast('Connecté à Google Drive');
-        if (stateRef.current.drive.folderId.trim()) {
-          void syncNow(token);
-        }
+        void syncNow(token);
       },
       (msg) => {
         handleUpdateDrive({ lastSyncStatus: 'error', lastSyncMessage: msg });
         showToast('Connexion Google refusée');
       }
     );
-  };
-
-  const handleCreateFolder = async () => {
-    if (!isTokenValid || !driveToken) {
-      showToast("Connectez-vous d'abord à Google Drive");
-      return;
-    }
-    if (!navigator.onLine) {
-      showToast('Mode hors ligne');
-      return;
-    }
-    setIsCreatingFolder(true);
-    try {
-      const folder = await createDriveFolderApi(
-        driveToken,
-        state.drive.folderName || 'Notes quotidienne',
-        handleUnauthorized
-      );
-      handleUpdateDrive({ folderId: folder.id });
-      showToast(`Dossier « ${folder.name} » créé`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Impossible de créer le dossier';
-      handleUpdateDrive({ lastSyncStatus: 'error', lastSyncMessage: message });
-      showToast('Erreur création dossier');
-    } finally {
-      setIsCreatingFolder(false);
-    }
-  };
-
-  const handleCopyFolderId = () => {
-    const id = state.drive.folderId.trim();
-    if (!id) {
-      showToast('Aucun folderId à copier');
-      return;
-    }
-    navigator.clipboard
-      ?.writeText(id)
-      .then(() => showToast('folderId copié'))
-      .catch(() => showToast('Copie impossible'));
   };
 
   // Reading view content parsing & DOM enhancement
@@ -1082,15 +1053,11 @@ export default function App() {
         isConnected={isTokenValid}
         isOnline={isOnline}
         isSyncing={isSyncing}
-        isCreatingFolder={isCreatingFolder}
         onClose={() => setSettingsOpen(false)}
         onToggleTheme={() => persistState((prev) => ({ ...prev, darkMode: !prev.darkMode }))}
         onUpdateDrive={handleUpdateDrive}
-        onScopeChange={handleScopeChange}
         onConnectToggle={handleConnectToggle}
-        onCreateFolder={handleCreateFolder}
         onSyncNow={() => void syncNow()}
-        onCopyFolderId={handleCopyFolderId}
       />
 
       {/* Toasts glassmorphiques */}
