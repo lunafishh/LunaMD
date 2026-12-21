@@ -518,14 +518,6 @@
             </div>
         </div>
 
-        <!-- Bouton Aujourd'hui -->
-        <div class="px-3 pb-2">
-            <button onclick="goToToday(); closeDrawer();" class="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zen-accent text-slate-950 text-xs font-bold shadow-sm active:scale-[0.98] transition whitespace-nowrap">
-                <i class="ph-bold ph-calendar-dot text-sm"></i>
-                <span id="sidebar-today-label" class="truncate">Aujourd'hui</span>
-            </button>
-        </div>
-
         <!-- Sélecteur Calendrier / Tâches -->
         <div class="px-3 pb-2.5">
             <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
@@ -603,11 +595,14 @@
                 </button>
             </div>
 
-            <div class="flex items-center gap-1 flex-shrink-0">
-                <!-- Toggle Lecture / Édition (Cmd+E / Ctrl+E) -->
-                <button id="mode-toggle-btn" onclick="toggleMode()" title="Basculer Lecture / Édition (Cmd+E)" class="glass-chip-btn h-9 px-3 flex items-center gap-1.5 rounded-xl text-xs font-semibold transition active:scale-95 whitespace-nowrap">
-                    <i id="mode-icon" class="ph-bold ph-pencil-simple text-sm"></i>
-                    <span id="mode-label">Éditer</span>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+                <!-- Aujourd'hui (icône seule) -->
+                <button id="header-today-btn" type="button" onclick="goToToday()" title="Aujourd’hui" aria-label="Aller à la note d’aujourd’hui" class="glass-chip-btn w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95 text-zen-muted dark:text-zen-darkMuted">
+                    <i class="ph-bold ph-calendar-blank text-base"></i>
+                </button>
+                <!-- Toggle Lecture / Édition (icône seule, Cmd+E / Ctrl+E) -->
+                <button id="mode-toggle-btn" type="button" onclick="toggleMode()" title="Éditer (Cmd+E)" aria-label="Passer en mode édition" class="glass-chip-btn w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95">
+                    <i id="mode-icon" class="ph-bold ph-pencil-simple text-base"></i>
                 </button>
             </div>
         </header>
@@ -624,9 +619,15 @@
             </div>
 
             <!-- VUE ÉDITION MARKDOWN BRUT -->
-            <textarea id="md-editor" spellcheck="true" oninput="handleEditorInput()" placeholder="---&#10;date: 2026-12-20&#10;tags:&#10;  - daily&#10;---&#10;&#10;# Dimanche 20 Décembre 2026&#10;"
+            <textarea id="md-editor" spellcheck="true" oninput="handleEditorInput()" onkeyup="syncTagAutocompleteFromCursor()" onclick="syncTagAutocompleteFromCursor()" placeholder="---&#10;date: 2026-12-20&#10;tags:&#10;  - daily&#10;---&#10;&#10;# Dimanche 20 Décembre 2026&#10;"
                 class="hidden w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-zen-text dark:text-zen-darkText placeholder:text-zen-muted/45 dark:placeholder:text-zen-darkMuted/45 overflow-y-auto"></textarea>
+
+            <!-- AUTOCOMPLÉTION DES TAGS (MODÈLE) -->
+            <div id="template-tag-autocomplete" class="hidden absolute bottom-3 left-4 right-4 sm:left-10 sm:right-auto sm:max-w-sm z-20 p-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-black/10 dark:border-white/15 shadow-xl flex flex-wrap gap-1"></div>
         </div>
+
+        <!-- BARRE DE SUGGESTIONS DE TAGS (MODÈLE) -->
+        <div id="template-tags-bar" class="hidden glass-toolbar border-b border-black/[0.06] dark:border-white/[0.08] px-3 py-2 items-center gap-1.5 overflow-x-auto"></div>
 
         <!-- TOOLBAR D'ÉDITION GLASSMORPHIQUE -->
         <footer id="edit-toolbar" class="glass-toolbar safe-toolbar-pad hidden items-center justify-between gap-1 overflow-x-auto">
@@ -642,211 +643,341 @@
         </footer>
     </main>
 
-    <!-- MODALE PARAMÈTRES (PLEIN ÉCRAN) -->
+    <!-- MODALE PARAMÈTRES (PLEIN ÉCRAN À ONGLETS) -->
     <div id="settings-modal" class="hidden fixed inset-0 z-50 flex flex-col bg-[#F3F6FA]/[0.97] dark:bg-[#0B0F17]/[0.97] backdrop-blur-xl text-zen-text dark:text-zen-darkText" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <!-- En-tête plein écran -->
         <div class="glass-header safe-header-pad flex items-center justify-between gap-3">
             <div class="w-full max-w-2xl mx-auto flex items-center justify-between gap-3">
                 <h2 id="settings-title" class="font-display font-bold text-lg tracking-tight">Paramètres</h2>
-                <button onclick="closeSettingsModal()" aria-label="Fermer les paramètres" class="w-10 h-10 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
+                <button type="button" onclick="closeSettingsModal()" aria-label="Fermer les paramètres" class="w-10 h-10 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
                     <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Barre d'onglets -->
+        <div class="border-b border-black/[0.07] dark:border-white/[0.09] px-3 sm:px-8">
+            <div class="w-full max-w-2xl mx-auto flex items-center gap-1 overflow-x-auto">
+                <button type="button" id="stab-general" onclick="setSettingsTab('general')" class="relative flex-1 min-w-[66px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-3 px-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap text-emerald-600 dark:text-emerald-400">
+                    <i class="ph-bold ph-sliders-horizontal text-sm flex-shrink-0"></i>
+                    <span>Général</span>
+                    <span data-tab-indicator class="absolute bottom-0 inset-x-2 h-0.5 rounded-full bg-emerald-500"></span>
+                </button>
+                <button type="button" id="stab-data" onclick="setSettingsTab('data')" class="relative flex-1 min-w-[66px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-3 px-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+                    <i class="ph-bold ph-database text-sm flex-shrink-0"></i>
+                    <span>Données</span>
+                    <span data-tab-indicator class="hidden absolute bottom-0 inset-x-2 h-0.5 rounded-full bg-emerald-500"></span>
+                </button>
+                <button type="button" id="stab-template" onclick="setSettingsTab('template')" class="relative flex-1 min-w-[66px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-3 px-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+                    <i class="ph-bold ph-file-text text-sm flex-shrink-0"></i>
+                    <span>Modèle</span>
+                    <span data-tab-indicator class="hidden absolute bottom-0 inset-x-2 h-0.5 rounded-full bg-emerald-500"></span>
+                </button>
+                <button type="button" id="stab-notifications" onclick="setSettingsTab('notifications')" class="relative flex-1 min-w-[66px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-3 px-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+                    <i class="ph-bold ph-bell text-sm flex-shrink-0"></i>
+                    <span>Notifs</span>
+                    <span data-tab-indicator class="hidden absolute bottom-0 inset-x-2 h-0.5 rounded-full bg-emerald-500"></span>
+                </button>
+                <button type="button" id="stab-guide" onclick="setSettingsTab('guide')" class="relative flex-1 min-w-[66px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-3 px-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200">
+                    <i class="ph-bold ph-book-open text-sm flex-shrink-0"></i>
+                    <span>Guide</span>
+                    <span data-tab-indicator class="hidden absolute bottom-0 inset-x-2 h-0.5 rounded-full bg-emerald-500"></span>
                 </button>
             </div>
         </div>
 
         <!-- Corps scrollable plein écran -->
         <div class="flex-1 overflow-y-auto px-5 sm:px-8 py-6 safe-scroll-pb">
-            <div class="w-full max-w-2xl mx-auto space-y-6 pb-8">
-                <!-- Apparence rapide -->
-                <div class="flex items-center justify-between gap-3 pb-4 border-b border-black/[0.07] dark:border-white/[0.09]">
-                    <div>
-                        <p class="text-sm font-semibold">Thème sombre</p>
-                        <p class="text-xs text-zen-muted dark:text-zen-darkMuted">Adaptation du contraste et des gradients ambiants</p>
-                    </div>
-                    <button type="button" onclick="toggleTheme()" id="theme-switch" role="switch" aria-checked="true" aria-label="Activer le thème sombre" class="switch-track on">
-                        <span class="switch-thumb"></span>
-                    </button>
-                </div>
+            <div class="w-full max-w-2xl mx-auto space-y-6 pb-10">
 
-                <!-- Section Sauvegarde & export -->
-                <section class="space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
-                            <i class="ph-bold ph-database text-zen-accent text-base"></i>
-                            <span>Sauvegarde & export</span>
-                        </h3>
-                        <span id="backup-notes-count" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap tabular-nums">0 note locale</span>
-                    </div>
-
-                    <div class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed text-zen-muted dark:text-zen-darkMuted">
-                        <p id="backup-last-export">Tout exporter crée un .zip avec le JSON, le modèle, les anniversaires, le fond et vos notes .md classées par année.</p>
-                    </div>
-
-                    <button type="button" onclick="exportAllNotesZip()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap">
-                        <i class="ph-bold ph-file-zip text-sm"></i>
-                        <span>Tout exporter</span>
-                    </button>
-
-                    <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
-                        <button type="button" id="btn-mode-merge" onclick="setBackupImportMode('merge')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm">
-                            Fusionner
-                        </button>
-                        <button type="button" id="btn-mode-replace" onclick="setBackupImportMode('replace')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200">
-                            Tout remplacer
-                        </button>
-                    </div>
-
-                    <p id="backup-mode-hint" class="text-[11px] leading-relaxed text-zen-muted dark:text-zen-darkMuted">
-                        Import JSON : conserve vos notes existantes et garde la version la plus récente en cas de doublon.
-                    </p>
-
-                    <div class="grid grid-cols-2 gap-2">
-                        <label id="btn-import-json-label" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i id="btn-import-json-icon" class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
-                            <span>Importer JSON</span>
-                            <input type="file" id="import-json-input" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
-                        </label>
-                        <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
-                            <span>Importer .md</span>
-                            <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
-                        </label>
-                    </div>
-                </section>
-
-                <!-- Section Fond d'écran -->
-                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
-                            <i class="ph-bold ph-image text-zen-accent text-base"></i>
-                            <span>Fond d’écran</span>
-                        </h3>
-                        <span id="bg-filename-label" class="hidden text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted truncate max-w-[140px]"></span>
-                    </div>
-
-                    <div id="bg-preview-box" class="hidden space-y-3 p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09]">
-                        <div class="relative h-20 w-full rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.10]">
-                            <img id="bg-preview-img" alt="Aperçu du fond d’écran" class="w-full h-full object-cover">
+                <!-- ONGLET : GÉNÉRAL -->
+                <div id="spanel-general" class="space-y-6">
+                    <!-- Thème -->
+                    <section class="rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-4 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold">Thème sombre</p>
+                            <p class="text-xs text-zen-muted dark:text-zen-darkMuted">Adaptation du contraste et des gradients ambiants</p>
                         </div>
-                        <div class="space-y-2">
-                            <div class="flex items-center justify-between gap-3 text-[11px] text-zen-muted dark:text-zen-darkMuted">
-                                <span>Opacité</span>
-                                <span id="bg-opacity-value" class="font-mono tabular-nums">35%</span>
-                            </div>
-                            <input type="range" id="bg-opacity-slider" min="10" max="100" step="5" value="35" oninput="handleUpdateBackgroundStyle()" class="w-full accent-emerald-500 cursor-pointer">
-                            <div class="flex items-center justify-between gap-3 text-[11px] text-zen-muted dark:text-zen-darkMuted">
-                                <span>Flou</span>
-                                <span id="bg-blur-value" class="font-mono tabular-nums">2px</span>
-                            </div>
-                            <input type="range" id="bg-blur-slider" min="0" max="16" step="1" value="2" oninput="handleUpdateBackgroundStyle()" class="w-full accent-emerald-500 cursor-pointer">
-                        </div>
-                    </div>
-
-                    <div id="bg-actions-row">
-                        <label class="glass-chip-btn w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
-                            <span id="bg-import-label">Importer image / GIF</span>
-                            <input type="file" id="import-bg-input" accept="image/*" onchange="handleImportBackground(event)" class="hidden">
-                        </label>
-                        <button type="button" id="btn-remove-bg" onclick="handleRemoveBackground()" class="hidden glass-chip-btn items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-trash text-sm"></i>
-                            <span>Retirer</span>
+                        <button type="button" onclick="toggleTheme()" id="theme-switch" role="switch" aria-checked="true" aria-label="Activer le thème sombre" class="switch-track on">
+                            <span class="switch-thumb"></span>
                         </button>
-                    </div>
-                </section>
+                    </section>
 
-                <!-- Section Anniversaires -->
-                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
-                            <i class="ph-fill ph-cake text-amber-500 text-base"></i>
-                            <span>Anniversaires</span>
-                        </h3>
-                        <span id="birthdays-count-label" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap tabular-nums">Aucun enregistré</span>
-                    </div>
+                    <!-- Fond d'écran -->
+                    <section class="rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                                <i class="ph-bold ph-image text-zen-accent text-base"></i>
+                                <span>Fond d’écran</span>
+                            </h3>
+                            <span id="bg-filename-label" class="hidden text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted truncate max-w-[160px]"></span>
+                        </div>
 
-                    <div class="px-3 py-2.5 rounded-xl bg-amber-400/12 dark:bg-amber-400/10 border border-amber-400/35 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
-                        Format : <code class="font-mono">Janvier:</code> puis <code class="font-mono">02: Marie, Paul</code>. Affiché en doré dans le calendrier et en haut de la note du jour.
-                    </div>
-
-                    <button type="button" onclick="openBirthdaysEditor()" class="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-amber-400/15 active:scale-[0.98] transition whitespace-nowrap">
-                        <i class="ph-bold ph-pencil-simple text-amber-500"></i>
-                        <span>Ouvrir les anniversaires</span>
-                    </button>
-                </section>
-
-                <!-- Section Modèle -->
-                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
-                            <i class="ph-bold ph-file-text text-zen-accent text-base"></i>
-                            <span>Modèle</span>
-                        </h3>
-                        <span id="template-status-label" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap">Par défaut</span>
-                    </div>
-
-                    <div class="px-3 py-2.5 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09] space-y-2">
-                        <div id="template-name-row" class="flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-tight">Fichier modèle</p>
-                                <p id="template-name-label" class="text-xs font-mono font-semibold truncate">0. Modèle.md</p>
+                        <div id="bg-preview-box" class="hidden space-y-3 p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09]">
+                            <div class="relative h-24 w-full rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.10]">
+                                <img id="bg-preview-img" alt="Aperçu du fond d’écran" class="w-full h-full object-cover">
                             </div>
-                            <button type="button" onclick="startRenameTemplate()" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition whitespace-nowrap flex-shrink-0">
-                                Renommer
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-3 text-[11px] text-zen-muted dark:text-zen-darkMuted">
+                                    <span>Opacité</span>
+                                    <span id="bg-opacity-value" class="font-mono tabular-nums">35%</span>
+                                </div>
+                                <input type="range" id="bg-opacity-slider" min="10" max="100" step="5" value="35" oninput="handleUpdateBackgroundStyle()" class="w-full accent-emerald-500 cursor-pointer">
+                                <div class="flex items-center justify-between gap-3 text-[11px] text-zen-muted dark:text-zen-darkMuted">
+                                    <span>Flou</span>
+                                    <span id="bg-blur-value" class="font-mono tabular-nums">2px</span>
+                                </div>
+                                <input type="range" id="bg-blur-slider" min="0" max="16" step="1" value="2" oninput="handleUpdateBackgroundStyle()" class="w-full accent-emerald-500 cursor-pointer">
+                            </div>
+                        </div>
+
+                        <div id="bg-actions-row">
+                            <label class="glass-chip-btn w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                                <i class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
+                                <span id="bg-import-label">Importer image / GIF</span>
+                                <input type="file" id="import-bg-input" accept="image/*" onchange="handleImportBackground(event)" class="hidden">
+                            </label>
+                            <button type="button" id="btn-remove-bg" onclick="handleRemoveBackground()" class="hidden glass-chip-btn items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 active:scale-[0.98] transition whitespace-nowrap">
+                                <i class="ph-bold ph-trash text-sm"></i>
+                                <span>Retirer</span>
                             </button>
                         </div>
-                        <form id="template-rename-form" onsubmit="submitRenameTemplate(event)" class="hidden gap-1.5">
-                            <input type="text" id="template-rename-input" placeholder="0. Modèle.md" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono rounded-lg bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
-                            <button type="submit" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold flex-shrink-0">OK</button>
-                        </form>
-                        <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-relaxed">
-                            Variables : <code class="font-mono">{{date}}</code>, <code class="font-mono">{{date_fr}}</code>. Jours récurrents : <code class="font-mono">#lundi</code>…<code class="font-mono">#dimanche</code>, <code class="font-mono">#semaine</code>, <code class="font-mono">#weekend</code>.
+                    </section>
+                </div>
+
+                <!-- ONGLET : DONNÉES -->
+                <div id="spanel-data" class="hidden space-y-6">
+                    <section class="rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-4 space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                                <i class="ph-bold ph-database text-zen-accent text-base"></i>
+                                <span>Sauvegarde & export</span>
+                            </h3>
+                            <span id="backup-notes-count" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap tabular-nums">0 note locale</span>
+                        </div>
+
+                        <div class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed text-zen-muted dark:text-zen-darkMuted">
+                            <p id="backup-last-export">Tout exporter crée un .zip avec le JSON, le modèle, les anniversaires, le fond et vos notes .md classées par année.</p>
+                        </div>
+
+                        <button type="button" onclick="exportAllNotesZip()" class="w-full py-3 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i class="ph-bold ph-file-zip text-sm"></i>
+                            <span>Tout exporter</span>
+                        </button>
+
+                        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
+                            <button type="button" id="btn-mode-merge" onclick="setBackupImportMode('merge')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm">
+                                Fusionner
+                            </button>
+                            <button type="button" id="btn-mode-replace" onclick="setBackupImportMode('replace')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200">
+                                Tout remplacer
+                            </button>
+                        </div>
+
+                        <p id="backup-mode-hint" class="text-[11px] leading-relaxed text-zen-muted dark:text-zen-darkMuted">
+                            Import JSON : conserve vos notes existantes et garde la version la plus récente en cas de doublon.
                         </p>
-                    </div>
 
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="openTemplateEditor()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-pencil-simple text-zen-accent"></i>
-                            <span>Ouvrir le modèle</span>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label id="btn-import-json-label" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                                <i id="btn-import-json-icon" class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
+                                <span>Importer JSON</span>
+                                <input type="file" id="import-json-input" accept=".json,application/json" onchange="handleImportJson(event)" class="hidden">
+                            </label>
+                            <label class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                                <i class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
+                                <span>Importer .md</span>
+                                <input type="file" id="import-md-input" accept=".md,.txt,.markdown" multiple onchange="handleImportMd(event)" class="hidden">
+                            </label>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- ONGLET : MODÈLE -->
+                <div id="spanel-template" class="hidden space-y-6">
+                    <!-- Modèle quotidien -->
+                    <section class="rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                                <i class="ph-bold ph-file-text text-zen-accent text-base"></i>
+                                <span>Modèle quotidien</span>
+                            </h3>
+                            <span id="template-status-label" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap">Par défaut</span>
+                        </div>
+
+                        <div class="px-3 py-2.5 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09] space-y-2">
+                            <div id="template-name-row" class="flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-tight">Fichier modèle</p>
+                                    <p id="template-name-label" class="text-xs font-mono font-semibold truncate">0. Modèle.md</p>
+                                </div>
+                                <button type="button" onclick="startRenameTemplate()" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition whitespace-nowrap flex-shrink-0">
+                                    Renommer
+                                </button>
+                            </div>
+                            <form id="template-rename-form" onsubmit="submitRenameTemplate(event)" class="hidden gap-1.5">
+                                <input type="text" id="template-rename-input" placeholder="0. Modèle.md" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono rounded-lg bg-white/70 dark:bg-black/25 border border-black/[0.10] dark:border-white/[0.12] focus:border-zen-accent outline-none transition">
+                                <button type="submit" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold flex-shrink-0">OK</button>
+                            </form>
+                            <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-relaxed">
+                                Variables : <code class="font-mono">{{date}}</code>, <code class="font-mono">{{date_fr}}</code>. Tags : <code class="font-mono">#lundi</code>…<code class="font-mono">#dimanche</code>, <code class="font-mono">#semaine</code>, <code class="font-mono">#weekend</code>, <code class="font-mono">#recurrent</code>.
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="openTemplateEditor()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                                <i class="ph-bold ph-pencil-simple text-zen-accent"></i>
+                                <span>Ouvrir le modèle</span>
+                            </button>
+                            <button type="button" id="btn-apply-template" onclick="handleApplyTemplateClick()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                                <i class="ph-bold ph-file-text text-zen-accent"></i>
+                                <span id="btn-apply-template-label">Appliquer au jour</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Anniversaires -->
+                    <section class="rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                                <i class="ph-fill ph-cake text-amber-500 text-base"></i>
+                                <span>Anniversaires</span>
+                            </h3>
+                            <span id="birthdays-count-label" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap tabular-nums">Aucun enregistré</span>
+                        </div>
+
+                        <div class="px-3 py-2.5 rounded-xl bg-amber-400/12 dark:bg-amber-400/10 border border-amber-400/35 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                            Format : <code class="font-mono">Janvier:</code> puis <code class="font-mono">02: Marie, Paul</code>. Affiché en doré dans le calendrier et écrit dans un encadré jaune en haut de la note du jour.
+                        </div>
+
+                        <button type="button" onclick="openBirthdaysEditor()" class="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-amber-400/15 active:scale-[0.98] transition whitespace-nowrap">
+                            <i class="ph-bold ph-pencil-simple text-amber-500"></i>
+                            <span>Ouvrir les anniversaires</span>
                         </button>
-                        <button type="button" id="btn-apply-template" onclick="handleApplyTemplateClick()" class="glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
-                            <i class="ph-bold ph-file-text text-zen-accent"></i>
-                            <span id="btn-apply-template-label">Appliquer au jour</span>
+                    </section>
+                </div>
+
+                <!-- ONGLET : NOTIFICATIONS -->
+                <div id="spanel-notifications" class="hidden space-y-6">
+                    <section class="rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-4 space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                                <i class="ph-bold ph-bell text-zen-accent text-base"></i>
+                                <span>Notifications (Chrome Android)</span>
+                            </h3>
+                            <span id="notif-perm-label" class="text-[11px] font-semibold whitespace-nowrap text-zen-muted dark:text-zen-darkMuted">Non activées</span>
+                        </div>
+
+                        <div class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-[11px] leading-relaxed text-zen-muted dark:text-zen-darkMuted">
+                            Fonctionne en local via Chrome Android / PWA lorsque l’application est ouverte ou en arrière-plan récent (aucun serveur utilisé).
+                        </div>
+
+                        <button type="button" id="btn-notif-permission" onclick="handleRequestNotificationPermission()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i class="ph-bold ph-bell text-sm"></i>
+                            <span>Autoriser les notifications</span>
                         </button>
-                    </div>
-                </section>
 
-                <!-- Guide & astuces (tuto) -->
-                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09]">
-                    <button type="button" id="btn-toggle-guide" onclick="toggleGuideSection()" aria-expanded="false" class="w-full flex items-center justify-between gap-2 py-1 text-left">
-                        <span class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
-                            <i class="ph-bold ph-book-open text-zen-accent text-base"></i>
-                            <span>Guide & astuces</span>
-                        </span>
-                        <i id="guide-chevron" class="ph-bold ph-caret-down text-sm text-zen-muted dark:text-zen-darkMuted transition-transform"></i>
-                    </button>
+                        <!-- Interrupteur principal -->
+                        <div class="flex items-center justify-between gap-3 py-2 border-b border-black/[0.07] dark:border-white/[0.09]">
+                            <div>
+                                <p class="text-sm font-semibold">Activer les rappels</p>
+                                <p class="text-xs text-zen-muted dark:text-zen-darkMuted">Déclenche au plus une fois par jour chaque rappel activé</p>
+                            </div>
+                            <button type="button" id="notif-enabled-switch" onclick="toggleNotifSetting('enabled')" role="switch" aria-checked="false" aria-label="Activer les rappels" class="switch-track">
+                                <span class="switch-thumb"></span>
+                            </button>
+                        </div>
 
-                    <div id="guide-content" class="hidden mt-3 space-y-2.5 text-[11px] leading-relaxed text-zen-muted dark:text-zen-darkMuted">
-                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
-                            <p class="font-semibold text-zen-text dark:text-white">Modèle intelligent & tâches récurrentes</p>
-                            <p>Ajoutez <code class="font-mono">#lundi</code> à <code class="font-mono">#dimanche</code>, <code class="font-mono">#semaine</code> ou <code class="font-mono">#weekend</code> à une ligne du modèle : elle ne s’affichera que les jours correspondants (et le tag est retiré automatiquement). Plusieurs jours possibles : <code class="font-mono">- [ ] Sport #lundi #jeudi</code>.</p>
-                            <p class="opacity-80">Variables utiles : <code class="font-mono">{{date}}</code>, <code class="font-mono">{{date_fr}}</code>, <code class="font-mono">{{date:dddd DD MMMM YYYY}}</code>.</p>
+                        <!-- Rappel quotidien -->
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold">Rappel de note quotidienne</p>
+                                <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted">Pense à écrire ta journée</p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <input type="time" id="notif-daily-time" value="09:00" onchange="handleUpdateNotifications({ dailyTime: this.value })" aria-label="Heure du rappel quotidien" class="px-2 py-1 text-xs font-mono rounded-lg bg-white/70 dark:bg-black/30 border border-black/[0.10] dark:border-white/[0.12] outline-none">
+                                <button type="button" id="notif-daily-switch" onclick="toggleNotifSetting('dailyReminder')" role="switch" aria-checked="true" aria-label="Activer le rappel quotidien" class="switch-track on">
+                                    <span class="switch-thumb"></span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
-                            <p class="font-semibold text-zen-text dark:text-white">Anniversaires</p>
-                            <p>Ouvrez <code class="font-mono">Anniversaires.md</code> et inscrivez les prénoms sous chaque mois (<code class="font-mono">02: Marie, Paul</code>). Ils apparaissent en doré dans le calendrier et dans un encadré jaune en haut de la note du jour.</p>
+
+                        <!-- Anniversaires -->
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold">Alertes anniversaires</p>
+                                <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted">Prévient lorsqu’un anniversaire tombe aujourd’hui</p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <input type="time" id="notif-birthday-time" value="08:30" onchange="handleUpdateNotifications({ birthdayTime: this.value })" aria-label="Heure des alertes anniversaires" class="px-2 py-1 text-xs font-mono rounded-lg bg-white/70 dark:bg-black/30 border border-black/[0.10] dark:border-white/[0.12] outline-none">
+                                <button type="button" id="notif-birthday-switch" onclick="toggleNotifSetting('birthdayAlerts')" role="switch" aria-checked="true" aria-label="Activer les alertes anniversaires" class="switch-track on">
+                                    <span class="switch-thumb"></span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
-                            <p class="font-semibold text-zen-text dark:text-white">Vue Tâches & Fond d’écran</p>
-                            <p>L’onglet <strong>Tâches</strong> de la barre latérale regroupe vos tâches d’aujourd’hui, de demain et de la semaine avec cases à cocher directes. Le fond d’écran accepte les images et GIFs animés.</p>
+
+                        <!-- Tâches restantes -->
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold">Rappel des tâches restantes</p>
+                                <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted">Indique le nombre de tâches non cochées du jour</p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <input type="time" id="notif-tasks-time" value="18:00" onchange="handleUpdateNotifications({ tasksTime: this.value })" aria-label="Heure du rappel des tâches" class="px-2 py-1 text-xs font-mono rounded-lg bg-white/70 dark:bg-black/30 border border-black/[0.10] dark:border-white/[0.12] outline-none">
+                                <button type="button" id="notif-tasks-switch" onclick="toggleNotifSetting('tasksReminder')" role="switch" aria-checked="true" aria-label="Activer le rappel des tâches" class="switch-track on">
+                                    <span class="switch-thumb"></span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
-                            <p class="font-semibold text-zen-text dark:text-white">Export complet (.zip) & raccourcis</p>
-                            <p><strong>Tout exporter</strong> range tout dans des dossiers : <code class="font-mono">sauvegarde/</code>, <code class="font-mono">modele/</code>, <code class="font-mono">anniversaires/</code>, <code class="font-mono">fond-ecran/</code> et <code class="font-mono">notes/AAAA/</code>.</p>
-                            <p class="opacity-80">Raccourcis : <code class="font-mono">Cmd/Ctrl+E</code> Lire/Éditer · <code class="font-mono">Cmd/Ctrl+S</code> Sauver · <code class="font-mono">Cmd/Ctrl+,</code> Paramètres · <code class="font-mono">Échap</code> Fermer.</p>
-                        </div>
+
+                        <button type="button" id="btn-notif-test" onclick="handleTestNotification()" class="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition disabled:opacity-45">
+                            <i class="ph-bold ph-bell text-zen-accent text-sm"></i>
+                            <span>Tester une notification</span>
+                        </button>
+                    </section>
+                </div>
+
+                <!-- ONGLET : GUIDE -->
+                <div id="spanel-guide" class="hidden space-y-3 text-xs leading-relaxed text-zen-muted dark:text-zen-darkMuted">
+                    <div class="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] space-y-1.5">
+                        <p class="font-display font-bold text-sm text-zen-text dark:text-white">Modèle intelligent & tags de jours</p>
+                        <p>Ajoutez <code class="font-mono">#lundi</code> à <code class="font-mono">#dimanche</code>, <code class="font-mono">#semaine</code> ou <code class="font-mono">#weekend</code> à une ligne du modèle : elle ne s’affichera que les jours correspondants (tag retiré automatiquement). Cumul possible : <code class="font-mono">- [ ] Sport #lundi #jeudi</code>.</p>
+                        <p>Ajoutez <code class="font-mono">#recurrent</code> sur une tâche pour qu’elle reste dans votre note du jour sans encombrer la vue <strong>Tâches</strong>. Des suggestions de tags apparaissent automatiquement en éditant le modèle.</p>
                     </div>
-                </section>
+                    <div class="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] space-y-1.5">
+                        <p class="font-display font-bold text-sm text-zen-text dark:text-white">Anniversaires</p>
+                        <p>Ouvrez <code class="font-mono">Anniversaires.md</code> (onglet <strong>Modèle</strong>) et inscrivez les prénoms sous chaque mois (<code class="font-mono">02: Marie, Paul</code>). Ils apparaissent en doré dans le calendrier et sont écrits directement en encadré jaune en haut de la note <code class="font-mono">.md</code>.</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] space-y-1.5">
+                        <p class="font-display font-bold text-sm text-zen-text dark:text-white">Supprimer une note & vue Tâches</p>
+                        <p><strong>Appui long</strong> sur un jour contenant une note dans le calendrier ou sur une note de la liste mensuelle pour demander sa suppression (avec confirmation). L’onglet <strong>Tâches</strong> regroupe vos tâches d’aujourd’hui, de demain et de la semaine (hors <code class="font-mono">#recurrent</code>).</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] space-y-1.5">
+                        <p class="font-display font-bold text-sm text-zen-text dark:text-white">Export complet (.zip) & raccourcis</p>
+                        <p><strong>Tout exporter</strong> range tout dans des dossiers : <code class="font-mono">sauvegarde/</code>, <code class="font-mono">modele/</code>, <code class="font-mono">anniversaires/</code>, <code class="font-mono">fond-ecran/</code> et <code class="font-mono">notes/AAAA/</code>.</p>
+                        <p class="opacity-80">Raccourcis : <code class="font-mono">Cmd/Ctrl+E</code> Lire/Éditer · <code class="font-mono">Cmd/Ctrl+S</code> Sauver · <code class="font-mono">Cmd/Ctrl+,</code> Paramètres · <code class="font-mono">Échap</code> Fermer.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE CONFIRMATION DE SUPPRESSION -->
+    <div id="delete-note-modal" class="hidden fixed inset-0 z-[55] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="delete-note-title" onclick="if(event.target===this) closeDeleteNoteModal()">
+        <div class="glass-modal w-full max-w-xs rounded-2xl p-5 space-y-4 text-zen-text dark:text-zen-darkText">
+            <div class="space-y-1.5">
+                <h3 id="delete-note-title" class="font-display font-bold text-base tracking-tight">Supprimer cette note ?</h3>
+                <p class="text-xs text-zen-muted dark:text-zen-darkMuted leading-relaxed">
+                    Le fichier <code id="delete-note-filename" class="font-mono font-semibold text-zen-text dark:text-white"></code> sera définitivement supprimé de cet appareil.
+                </p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="closeDeleteNoteModal()" class="glass-chip-btn py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition">
+                    Annuler
+                </button>
+                <button type="button" onclick="confirmDeleteNote()" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 active:scale-[0.98] transition">
+                    Supprimer
+                </button>
             </div>
         </div>
     </div>
@@ -864,6 +995,23 @@
         const BG_STORE_NAME = 'backgrounds';
         const BG_RECORD_KEY = 'current';
 
+        const DEFAULT_NOTIFICATION_SETTINGS = {
+            enabled: false,
+            dailyReminder: true,
+            dailyTime: '09:00',
+            birthdayAlerts: true,
+            birthdayTime: '08:30',
+            tasksReminder: true,
+            tasksTime: '18:00'
+        };
+
+        const TEMPLATE_TAG_SUGGESTIONS = [
+            '#lundi', '#mardi', '#mercredi', '#jeudi', '#vendredi',
+            '#samedi', '#dimanche', '#semaine', '#weekend', '#recurrent'
+        ];
+
+        const RECURRENT_TAG_REGEX = /(^|[\s(])#r[eé]current(?=$|[\s).,;:!?])/i;
+
         let state = {
             notes: {},
             darkMode: true,
@@ -873,6 +1021,7 @@
             birthdays: '',
             birthdaysUpdatedAt: null,
             backgroundMeta: null,
+            notifications: { ...DEFAULT_NOTIFICATION_SETTINGS },
             lastBackupAt: null
         };
 
@@ -882,10 +1031,13 @@
         let confirmApplyTemplate = false;
         let backupImportMode = 'merge';
         let sidebarTab = 'calendar';
+        let activeSettingsTab = 'general';
         let calViewYear = new Date().getFullYear();
         let calViewMonth = new Date().getMonth();
         let backgroundUrl = null;
-        let guideOpen = false;
+        let pendingDeleteDate = null;
+        let tagAutocomplete = null;
+        let notifCheckTimer = null;
 
         // --- DATES ---
         function formatDateKey(d) {
@@ -1142,12 +1294,396 @@
             while ((match = regex.exec(content)) !== null) {
                 const text = match[2].trim();
                 const checked = match[1].toLowerCase() === 'x';
-                if (text.length > 0) {
+                if (text.length > 0 && !RECURRENT_TAG_REGEX.test(text)) {
                     tasks.push({ index: idx, text, checked });
                 }
                 idx++;
             }
             return tasks;
+        }
+
+        // --- NOTIFICATIONS LOCALES (CHROME ANDROID / PWA) ---
+        function sanitizeNotificationSettings(raw) {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                return { ...DEFAULT_NOTIFICATION_SETTINGS };
+            }
+            const validTime = (val, fallback) => (typeof val === 'string' && /^\d{2}:\d{2}$/.test(val) ? val : fallback);
+            const clean = {
+                enabled: typeof raw.enabled === 'boolean' ? raw.enabled : false,
+                dailyReminder: typeof raw.dailyReminder === 'boolean' ? raw.dailyReminder : true,
+                dailyTime: validTime(raw.dailyTime, DEFAULT_NOTIFICATION_SETTINGS.dailyTime),
+                birthdayAlerts: typeof raw.birthdayAlerts === 'boolean' ? raw.birthdayAlerts : true,
+                birthdayTime: validTime(raw.birthdayTime, DEFAULT_NOTIFICATION_SETTINGS.birthdayTime),
+                tasksReminder: typeof raw.tasksReminder === 'boolean' ? raw.tasksReminder : true,
+                tasksTime: validTime(raw.tasksTime, DEFAULT_NOTIFICATION_SETTINGS.tasksTime)
+            };
+            if (typeof raw.lastDailySentDate === 'string') clean.lastDailySentDate = raw.lastDailySentDate;
+            if (typeof raw.lastBirthdaySentDate === 'string') clean.lastBirthdaySentDate = raw.lastBirthdaySentDate;
+            if (typeof raw.lastTasksSentDate === 'string') clean.lastTasksSentDate = raw.lastTasksSentDate;
+            return clean;
+        }
+
+        function isNotificationSupported() {
+            return typeof window !== 'undefined' && 'Notification' in window;
+        }
+
+        function getNotificationPermission() {
+            if (!isNotificationSupported()) return 'unsupported';
+            return Notification.permission;
+        }
+
+        async function requestNotificationPermission() {
+            if (!isNotificationSupported()) return 'unsupported';
+            try {
+                return await Notification.requestPermission();
+            } catch {
+                return Notification.permission;
+            }
+        }
+
+        async function sendLocalNotification(title, body, tag, dateKey) {
+            if (!isNotificationSupported() || Notification.permission !== 'granted') return false;
+            const targetUrl = dateKey ? `./?date=${encodeURIComponent(dateKey)}` : './';
+            const options = {
+                body,
+                tag,
+                icon: './pwa-192x192.png',
+                badge: './pwa-192x192.png',
+                vibrate: [120, 60, 120],
+                data: { url: targetUrl }
+            };
+            try {
+                if ('serviceWorker' in navigator) {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(title, options);
+                        return true;
+                    }
+                }
+            } catch {}
+            try {
+                const n = new Notification(title, { body: options.body, tag: options.tag, icon: options.icon });
+                n.onclick = () => { window.focus(); n.close(); };
+                return true;
+            } catch {
+                return false;
+            }
+        }
+
+        function currentHHMM(now = new Date()) {
+            return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        }
+
+        async function checkScheduledNotifications() {
+            const notif = state.notifications;
+            if (!notif || !notif.enabled) return;
+            if (getNotificationPermission() !== 'granted') return;
+
+            const today = getTodayKey();
+            const nowHHMM = currentHHMM();
+            let changed = false;
+
+            if (notif.dailyReminder && notif.lastDailySentDate !== today && nowHHMM >= notif.dailyTime) {
+                const ok = await sendLocalNotification(
+                    'LunaMD — Note du jour',
+                    `N’oublie pas de remplir ta note du ${formatShortFR(today)}.`,
+                    'lunamd-daily',
+                    today
+                );
+                if (ok) { notif.lastDailySentDate = today; changed = true; }
+            }
+
+            if (notif.birthdayAlerts && notif.lastBirthdaySentDate !== today && nowHHMM >= notif.birthdayTime) {
+                const names = getBirthdaysForDate(today, parseBirthdays(state.birthdays));
+                if (names.length > 0) {
+                    const ok = await sendLocalNotification(
+                        `Anniversaire${names.length > 1 ? 's' : ''} aujourd’hui`,
+                        names.join(', '),
+                        'lunamd-birthday',
+                        today
+                    );
+                    if (ok) { notif.lastBirthdaySentDate = today; changed = true; }
+                }
+            }
+
+            if (notif.tasksReminder && notif.lastTasksSentDate !== today && nowHHMM >= notif.tasksTime) {
+                const todayNote = state.notes[today];
+                const remaining = todayNote
+                    ? extractTasksFromMarkdown(todayNote.content).filter(t => !t.checked).length
+                    : 0;
+                if (remaining > 0) {
+                    const ok = await sendLocalNotification(
+                        'LunaMD — Tâches restantes',
+                        `${remaining} tâche${remaining > 1 ? 's' : ''} non cochée${remaining > 1 ? 's' : ''} aujourd’hui.`,
+                        'lunamd-tasks',
+                        today
+                    );
+                    if (ok) { notif.lastTasksSentDate = today; changed = true; }
+                }
+            }
+
+            if (changed) saveState();
+        }
+
+        function updateNotificationsUI() {
+            const notif = state.notifications || DEFAULT_NOTIFICATION_SETTINGS;
+            const perm = getNotificationPermission();
+            const permLabel = document.getElementById('notif-perm-label');
+            const permBtn = document.getElementById('btn-notif-permission');
+            const testBtn = document.getElementById('btn-notif-test');
+
+            if (permLabel) {
+                if (perm === 'granted') {
+                    permLabel.textContent = 'Autorisées';
+                    permLabel.className = 'text-[11px] font-semibold whitespace-nowrap text-emerald-600 dark:text-emerald-400';
+                } else if (perm === 'denied') {
+                    permLabel.textContent = 'Bloquées dans le navigateur';
+                    permLabel.className = 'text-[11px] font-semibold whitespace-nowrap text-rose-600 dark:text-rose-400';
+                } else if (perm === 'unsupported') {
+                    permLabel.textContent = 'Non supportées ici';
+                    permLabel.className = 'text-[11px] font-semibold whitespace-nowrap text-zen-muted dark:text-zen-darkMuted';
+                } else {
+                    permLabel.textContent = 'Non activées';
+                    permLabel.className = 'text-[11px] font-semibold whitespace-nowrap text-zen-muted dark:text-zen-darkMuted';
+                }
+            }
+            if (permBtn) {
+                permBtn.classList.toggle('hidden', perm === 'granted' || perm === 'unsupported');
+            }
+            if (testBtn) {
+                testBtn.disabled = perm === 'unsupported';
+            }
+
+            updateSwitchEl('notif-enabled-switch', !!notif.enabled);
+            updateSwitchEl('notif-daily-switch', !!notif.dailyReminder);
+            updateSwitchEl('notif-birthday-switch', !!notif.birthdayAlerts);
+            updateSwitchEl('notif-tasks-switch', !!notif.tasksReminder);
+
+            const dt = document.getElementById('notif-daily-time');
+            const bt = document.getElementById('notif-birthday-time');
+            const tt = document.getElementById('notif-tasks-time');
+            if (dt) dt.value = notif.dailyTime || '09:00';
+            if (bt) bt.value = notif.birthdayTime || '08:30';
+            if (tt) tt.value = notif.tasksTime || '18:00';
+        }
+
+        function handleUpdateNotifications(patch) {
+            state.notifications = sanitizeNotificationSettings({ ...state.notifications, ...patch });
+            saveState();
+            updateNotificationsUI();
+        }
+
+        function toggleNotifSetting(key) {
+            handleUpdateNotifications({ [key]: !state.notifications[key] });
+        }
+
+        async function handleRequestNotificationPermission() {
+            const result = await requestNotificationPermission();
+            if (result === 'granted') {
+                handleUpdateNotifications({ enabled: true });
+                showToast('Notifications autorisées');
+            } else if (result === 'denied') {
+                updateNotificationsUI();
+                showToast('Notifications bloquées dans les réglages du navigateur');
+            } else {
+                updateNotificationsUI();
+            }
+        }
+
+        async function handleTestNotification() {
+            let perm = getNotificationPermission();
+            if (perm === 'default') {
+                perm = await requestNotificationPermission();
+                updateNotificationsUI();
+            }
+            if (perm !== 'granted') {
+                showToast('Autorisez d’abord les notifications');
+                return;
+            }
+            const ok = await sendLocalNotification(
+                'LunaMD',
+                'Les notifications locales fonctionnent sur cet appareil.',
+                'lunamd-test',
+                getTodayKey()
+            );
+            showToast(ok ? 'Notification envoyée' : 'Impossible d’afficher la notification');
+        }
+
+        // --- SUPPRESSION PAR APPUI LONG ---
+        function attachLongPress(el, dateKey, enabled) {
+            if (!el || !enabled) return;
+            let timer = null;
+            let startPos = null;
+            let fired = false;
+
+            const cancel = () => {
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+                startPos = null;
+            };
+
+            el.addEventListener('pointerdown', (e) => {
+                if (e.button && e.button !== 0) return;
+                fired = false;
+                startPos = { x: e.clientX, y: e.clientY };
+                timer = setTimeout(() => {
+                    timer = null;
+                    fired = true;
+                    if (navigator.vibrate) {
+                        try { navigator.vibrate(25); } catch {}
+                    }
+                    requestDeleteNote(dateKey);
+                }, 520);
+            });
+            el.addEventListener('pointermove', (e) => {
+                if (!startPos) return;
+                if (Math.hypot(e.clientX - startPos.x, e.clientY - startPos.y) > 10) cancel();
+            });
+            el.addEventListener('pointerup', cancel);
+            el.addEventListener('pointerleave', cancel);
+            el.addEventListener('pointercancel', cancel);
+            el.addEventListener('contextmenu', (e) => e.preventDefault());
+            el.addEventListener('click', (e) => {
+                if (fired) {
+                    fired = false;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
+            }, true);
+        }
+
+        function requestDeleteNote(dateKey) {
+            if (!state.notes[dateKey]) return;
+            pendingDeleteDate = dateKey;
+            const fnEl = document.getElementById('delete-note-filename');
+            if (fnEl) fnEl.textContent = `${dateKey}.md`;
+            document.getElementById('delete-note-modal')?.classList.remove('hidden');
+        }
+
+        function closeDeleteNoteModal() {
+            pendingDeleteDate = null;
+            document.getElementById('delete-note-modal')?.classList.add('hidden');
+        }
+
+        function confirmDeleteNote() {
+            const key = pendingDeleteDate;
+            closeDeleteNoteModal();
+            if (!key || !state.notes[key]) return;
+            delete state.notes[key];
+
+            if (editorDoc === 'note' && activeDate === key) {
+                const remaining = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
+                const nextKey = remaining[0] || getTodayKey();
+                saveState();
+                openDate(nextKey);
+            } else {
+                saveState();
+                if (sidebarTab === 'calendar') renderCalendar();
+                else renderTasksSidebar();
+            }
+            updateBackupUI();
+            showToast(`Note ${key}.md supprimée`);
+        }
+
+        // --- SUGGESTIONS & AUTOCOMPLÉTION DE TAGS (MODÈLE) ---
+        function updateHeaderTodayBtn() {
+            const btn = document.getElementById('header-today-btn');
+            if (!btn) return;
+            const isTodayActive = editorDoc === 'note' && activeDate === getTodayKey();
+            btn.className = 'glass-chip-btn w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95 ' + (
+                isTodayActive
+                    ? '!text-emerald-600 dark:!text-emerald-400 !border-emerald-500/40'
+                    : 'text-zen-muted dark:text-zen-darkMuted'
+            );
+        }
+
+        function renderTemplateTagsBar() {
+            const bar = document.getElementById('template-tags-bar');
+            if (!bar) return;
+            const show = isEditing && editorDoc === 'template';
+            bar.classList.toggle('hidden', !show);
+            bar.classList.toggle('flex', show);
+            if (!show || bar.childElementCount > 0) return;
+
+            const label = document.createElement('span');
+            label.className = 'text-[10px] font-bold uppercase tracking-wide text-zen-muted dark:text-zen-darkMuted px-1 flex-shrink-0';
+            label.textContent = 'Tags';
+            bar.appendChild(label);
+
+            TEMPLATE_TAG_SUGGESTIONS.forEach(tag => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.onmousedown = (e) => e.preventDefault();
+                chip.onclick = () => applyTemplateTagSuggestion(tag);
+                chip.className = 'px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold whitespace-nowrap flex-shrink-0 transition active:scale-95 ' + (
+                    tag === '#recurrent'
+                        ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/30 hover:bg-indigo-500/25'
+                        : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/22'
+                );
+                chip.textContent = tag;
+                bar.appendChild(chip);
+            });
+        }
+
+        function syncTagAutocompleteFromCursor() {
+            const editor = document.getElementById('md-editor');
+            const popup = document.getElementById('template-tag-autocomplete');
+            if (!editor || !popup) return;
+            if (!isEditing || editorDoc !== 'template') {
+                tagAutocomplete = null;
+                popup.classList.add('hidden');
+                return;
+            }
+            const cursorPos = editor.selectionStart;
+            const before = editor.value.slice(0, cursorPos);
+            const match = before.match(/(^|[\s(])#([a-zA-ZÀ-ÿ-]*)$/);
+            if (!match) {
+                tagAutocomplete = null;
+                popup.classList.add('hidden');
+                return;
+            }
+            const query = match[2].toLowerCase();
+            const start = cursorPos - match[2].length - 1;
+            const matches = TEMPLATE_TAG_SUGGESTIONS.filter(t => t.slice(1).toLowerCase().startsWith(query));
+            if (matches.length === 0) {
+                tagAutocomplete = null;
+                popup.classList.add('hidden');
+                return;
+            }
+            tagAutocomplete = { start, end: cursorPos };
+            popup.innerHTML = '';
+            matches.forEach(tag => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onmousedown = (e) => e.preventDefault();
+                btn.onclick = () => applyTemplateTagSuggestion(tag);
+                btn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/12 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 transition active:scale-95';
+                btn.textContent = tag;
+                popup.appendChild(btn);
+            });
+            popup.classList.remove('hidden');
+        }
+
+        function applyTemplateTagSuggestion(tag) {
+            const editor = document.getElementById('md-editor');
+            const popup = document.getElementById('template-tag-autocomplete');
+            if (!editor) return;
+            const val = editor.value;
+            const start = tagAutocomplete ? tagAutocomplete.start : editor.selectionStart;
+            const end = tagAutocomplete ? tagAutocomplete.end : editor.selectionEnd;
+            const needsLeadingSpace = !tagAutocomplete && start > 0 && !/[\s(\n]/.test(val[start - 1]);
+            const needsTrailingSpace = end < val.length ? !/[\s).,;:!?\n]/.test(val[end]) : true;
+            const insertion = `${needsLeadingSpace ? ' ' : ''}${tag}${needsTrailingSpace ? ' ' : ''}`;
+            const nextVal = val.slice(0, start) + insertion + val.slice(end);
+            const nextCursor = start + insertion.length;
+            tagAutocomplete = null;
+            if (popup) popup.classList.add('hidden');
+            editor.value = nextVal;
+            editor.focus();
+            editor.setSelectionRange(nextCursor, nextCursor);
+            handleEditorInput();
         }
 
         function sanitizeBackgroundMeta(raw) {
@@ -1381,7 +1917,19 @@
                 openDate(getTodayKey());
             }
 
-            document.getElementById('sidebar-today-label').textContent = `Aujourd'hui (${formatSidebarDate(getTodayKey())})`;
+            updateHeaderTodayBtn();
+            renderTemplateTagsBar();
+
+            // Notifications locales Chrome Android (au chargement, au retour au premier plan et toutes les 30s)
+            checkScheduledNotifications();
+            if (notifCheckTimer) clearInterval(notifCheckTimer);
+            notifCheckTimer = setInterval(checkScheduledNotifications, 30000);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    updateNotificationsUI();
+                    checkScheduledNotifications();
+                }
+            });
 
             // Raccourcis clavier
             document.addEventListener('keydown', (e) => {
@@ -1400,7 +1948,8 @@
                     document.getElementById('save-status').textContent = 'Sauvegardé';
                     showToast('Sauvegardé localement');
                 } else if (e.key === 'Escape') {
-                    if (isSettingsOpen()) closeSettingsModal();
+                    if (pendingDeleteDate) closeDeleteNoteModal();
+                    else if (isSettingsOpen()) closeSettingsModal();
                     else closeDrawer();
                 }
             });
@@ -1442,6 +1991,7 @@
                         birthdays: (typeof parsed.birthdays === 'string' && parsed.birthdays.trim()) ? parsed.birthdays : createDefaultBirthdaysTemplate(),
                         birthdaysUpdatedAt: typeof parsed.birthdaysUpdatedAt === 'string' ? parsed.birthdaysUpdatedAt : null,
                         backgroundMeta: sanitizeBackgroundMeta(parsed.backgroundMeta),
+                        notifications: sanitizeNotificationSettings(parsed.notifications),
                         lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : null
                     };
                 } else {
@@ -1497,6 +2047,9 @@
             calViewYear = parsedActive.getFullYear();
             calViewMonth = parsedActive.getMonth();
 
+            updateHeaderTodayBtn();
+            renderTemplateTagsBar();
+            syncTagAutocompleteFromCursor();
             renderReadingView();
             if (sidebarTab === 'calendar') renderCalendar();
             else renderTasksSidebar();
@@ -1519,15 +2072,18 @@
             const editor = document.getElementById('md-editor');
             const toolbar = document.getElementById('edit-toolbar');
             const icon = document.getElementById('mode-icon');
-            const label = document.getElementById('mode-label');
+            const btn = document.getElementById('mode-toggle-btn');
 
             if (isEditing) {
                 view.classList.add('hidden');
                 editor.classList.remove('hidden');
                 toolbar.classList.remove('hidden');
                 toolbar.classList.add('flex');
-                icon.className = 'ph-bold ph-book-open text-sm';
-                label.textContent = 'Lire';
+                icon.className = 'ph-bold ph-book-open text-base';
+                if (btn) {
+                    btn.title = 'Lire (Cmd+E)';
+                    btn.setAttribute('aria-label', 'Passer en mode lecture');
+                }
                 editor.focus();
             } else {
                 renderReadingView();
@@ -1535,9 +2091,14 @@
                 toolbar.classList.add('hidden');
                 toolbar.classList.remove('flex');
                 view.classList.remove('hidden');
-                icon.className = 'ph-bold ph-pencil-simple text-sm';
-                label.textContent = 'Éditer';
+                icon.className = 'ph-bold ph-pencil-simple text-base';
+                if (btn) {
+                    btn.title = 'Éditer (Cmd+E)';
+                    btn.setAttribute('aria-label', 'Passer en mode édition');
+                }
             }
+            renderTemplateTagsBar();
+            syncTagAutocompleteFromCursor();
         }
 
         function handleEditorInput() {
@@ -1546,9 +2107,12 @@
                 state.template = val;
                 state.templateUpdatedAt = new Date().toISOString();
                 saveState();
+                syncTagAutocompleteFromCursor();
                 document.getElementById('save-status').textContent = 'Sauvegardé';
                 return;
             }
+            tagAutocomplete = null;
+            document.getElementById('template-tag-autocomplete')?.classList.add('hidden');
             if (editorDoc === 'birthdays') {
                 state.birthdays = val;
                 state.birthdaysUpdatedAt = new Date().toISOString();
@@ -1901,7 +2465,7 @@
                     const gDone = g.tasks.filter(t => t.checked).length;
                     return `
                         <div class="rounded-lg px-2 py-1.5 ${isSel ? 'bg-emerald-500/10 border border-emerald-500/25' : 'bg-black/[0.025] dark:bg-white/[0.03]'}">
-                            <button type="button" onclick="openDate('${g.key}'); closeDrawer();" class="w-full flex items-center justify-between gap-2 mb-1 text-left">
+                            <button type="button" data-longpress-date="${g.key}" onclick="openDate('${g.key}'); closeDrawer();" class="w-full flex items-center justify-between gap-2 mb-1 text-left select-none">
                                 <span class="text-[11px] font-semibold capitalize text-slate-600 dark:text-slate-300 truncate hover:text-emerald-600 dark:hover:text-emerald-400 transition">${escapeHtml(g.label)}</span>
                                 ${renderBadge(gDone, g.tasks.length)}
                             </button>
@@ -1913,7 +2477,7 @@
             container.innerHTML = `
                 <section class="rounded-xl bg-white/55 dark:bg-white/[0.055] border border-emerald-500/25 dark:border-emerald-400/20 p-3 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <button type="button" onclick="openDate('${todayGroup.key}'); closeDrawer();" class="flex items-center gap-1.5 min-w-0 text-left group">
+                        <button type="button" data-longpress-date="${todayGroup.hasNote ? todayGroup.key : ''}" onclick="openDate('${todayGroup.key}'); closeDrawer();" class="flex items-center gap-1.5 min-w-0 text-left group select-none">
                             <i class="ph-bold ph-check-square text-sm text-emerald-500 flex-shrink-0"></i>
                             <span class="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition truncate">Aujourd’hui</span>
                         </button>
@@ -1926,7 +2490,7 @@
 
                 <section class="rounded-xl bg-white/45 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-3 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <button type="button" onclick="openDate('${tomorrowGroup.key}'); closeDrawer();" class="flex items-center gap-1.5 min-w-0 text-left group">
+                        <button type="button" data-longpress-date="${tomorrowGroup.hasNote ? tomorrowGroup.key : ''}" onclick="openDate('${tomorrowGroup.key}'); closeDrawer();" class="flex items-center gap-1.5 min-w-0 text-left group select-none">
                             <i class="ph-bold ph-clock text-sm text-sky-500 flex-shrink-0"></i>
                             <span class="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition truncate">Demain</span>
                         </button>
@@ -1951,6 +2515,11 @@
                     ${weekHtml}
                 </section>
             `;
+
+            container.querySelectorAll('[data-longpress-date]').forEach(el => {
+                const k = el.getAttribute('data-longpress-date');
+                if (k) attachLongPress(el, k, true);
+            });
         }
 
         // --- IMPORT / EXPORT .MD ---
@@ -2151,6 +2720,7 @@
                 ...(state.birthdaysUpdatedAt ? { birthdaysUpdatedAt: state.birthdaysUpdatedAt } : {}),
                 ...(state.backgroundMeta ? { backgroundMeta: state.backgroundMeta } : {}),
                 ...(bgInput && bgInput.dataUrl ? { backgroundDataUrl: bgInput.dataUrl } : {}),
+                notifications: sanitizeNotificationSettings(state.notifications),
                 notes: sanitizeNotesMap(state.notes)
             };
             entries.push({
@@ -2263,6 +2833,9 @@
             document.getElementById('header-filename').textContent = tplName;
             document.getElementById('luna-title').textContent = tplName;
             document.getElementById('md-editor').value = state.template;
+            updateHeaderTodayBtn();
+            renderTemplateTagsBar();
+            syncTagAutocompleteFromCursor();
             renderReadingView();
             if (sidebarTab === 'calendar') renderCalendar();
             else renderTasksSidebar();
@@ -2290,6 +2863,9 @@
             document.getElementById('luna-title').textContent = DEFAULT_BIRTHDAYS_NAME;
             document.getElementById('md-editor').value = state.birthdays;
             if (!isEditing) toggleMode();
+            updateHeaderTodayBtn();
+            renderTemplateTagsBar();
+            syncTagAutocompleteFromCursor();
             renderReadingView();
             if (sidebarTab === 'calendar') renderCalendar();
             else renderTasksSidebar();
@@ -2395,14 +2971,24 @@
             updateBackgroundUI();
         }
 
-        function toggleGuideSection() {
-            guideOpen = !guideOpen;
-            const btn = document.getElementById('btn-toggle-guide');
-            const content = document.getElementById('guide-content');
-            const chevron = document.getElementById('guide-chevron');
-            if (btn) btn.setAttribute('aria-expanded', guideOpen ? 'true' : 'false');
-            if (content) content.classList.toggle('hidden', !guideOpen);
-            if (chevron) chevron.classList.toggle('rotate-180', guideOpen);
+        function setSettingsTab(tab) {
+            const tabs = ['general', 'data', 'template', 'notifications', 'guide'];
+            activeSettingsTab = tabs.includes(tab) ? tab : 'general';
+            tabs.forEach(t => {
+                const btn = document.getElementById(`stab-${t}`);
+                const panel = document.getElementById(`spanel-${t}`);
+                const active = t === activeSettingsTab;
+                if (panel) panel.classList.toggle('hidden', !active);
+                if (btn) {
+                    btn.className = 'relative flex-1 min-w-[66px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-3 px-2 text-[11px] sm:text-xs font-semibold transition whitespace-nowrap ' + (
+                        active
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    );
+                    const ind = btn.querySelector('[data-tab-indicator]');
+                    if (ind) ind.classList.toggle('hidden', !active);
+                }
+            });
         }
 
         function handleApplyTemplateClick() {
@@ -2479,6 +3065,7 @@
             updateTemplateUI();
             updateBirthdaysUI();
             updateBackgroundUI();
+            updateNotificationsUI();
         }
 
         function updateSwitchEl(id, on) {
@@ -2558,7 +3145,8 @@
                     birthdays: typeof raw.birthdays === 'string' ? raw.birthdays : undefined,
                     birthdaysUpdatedAt: typeof raw.birthdaysUpdatedAt === 'string' ? raw.birthdaysUpdatedAt : null,
                     backgroundMeta: sanitizeBackgroundMeta(raw.backgroundMeta),
-                    backgroundDataUrl: (typeof raw.backgroundDataUrl === 'string' && raw.backgroundDataUrl.startsWith('data:')) ? raw.backgroundDataUrl : null
+                    backgroundDataUrl: (typeof raw.backgroundDataUrl === 'string' && raw.backgroundDataUrl.startsWith('data:')) ? raw.backgroundDataUrl : null,
+                    notifications: raw.notifications ? sanitizeNotificationSettings(raw.notifications) : null
                 };
             } catch (e) {
                 showToast('Fichier JSON invalide');
@@ -2587,6 +3175,7 @@
                 if (parsed.templateUpdatedAt) state.templateUpdatedAt = parsed.templateUpdatedAt;
                 if (parsed.birthdays !== undefined) state.birthdays = parsed.birthdays;
                 if (parsed.birthdaysUpdatedAt) state.birthdaysUpdatedAt = parsed.birthdaysUpdatedAt;
+                if (parsed.notifications) state.notifications = parsed.notifications;
 
                 const sortedKeys = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
                 const nextActive = state.notes[activeDate] !== undefined ? activeDate : (sortedKeys[0] || getTodayKey());
@@ -2596,6 +3185,7 @@
                 updateTemplateUI();
                 updateBirthdaysUI();
                 updateBackgroundUI();
+                updateNotificationsUI();
                 showToast(`Sauvegarde restaurée (${appliedCount} note(s))`);
                 return;
             }
@@ -2635,6 +3225,8 @@
                 }
             }
 
+            if (parsed.notifications) state.notifications = parsed.notifications;
+
             saveState();
             if (editorDoc === 'note') openDate(activeDate);
             else {
@@ -2646,6 +3238,7 @@
             updateTemplateUI();
             updateBirthdaysUI();
             updateBackgroundUI();
+            updateNotificationsUI();
             showToast(appliedCount > 0 ? `${appliedCount} note(s) importée(s) / mise(s) à jour` : 'Toutes les notes sont déjà à jour');
         }
 
@@ -2786,6 +3379,7 @@
                     openDate(key);
                     closeDrawer();
                 };
+                attachLongPress(btn, key, hasNote);
                 gridEl.appendChild(btn);
             });
 
@@ -2832,6 +3426,7 @@
                     right.appendChild(badge);
                 }
                 if (right.childNodes.length > 0) row.appendChild(right);
+                attachLongPress(row, key, true);
                 monthNotesEl.appendChild(row);
             });
         }

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { CalendarClock, CalendarDays, Check, CheckSquare } from 'lucide-react';
 import {
   extractTasksFromMarkdown,
@@ -16,6 +16,7 @@ interface SidebarTasksProps {
   isNoteDoc: boolean;
   onSelectDate: (dateKey: string) => void;
   onToggleTask: (dateKey: string, taskIndex: number) => void;
+  onRequestDeleteNote?: (dateKey: string) => void;
 }
 
 interface DayTaskGroup {
@@ -31,8 +32,54 @@ export const SidebarTasks: React.FC<SidebarTasksProps> = ({
   isNoteDoc,
   onSelectDate,
   onToggleTask,
+  onRequestDeleteNote,
 }) => {
   const todayKey = getTodayKey();
+  const pressTimerRef = useRef<number | null>(null);
+  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef(false);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressStartRef.current = null;
+  };
+
+  const getLongPressHandlers = (key: string, hasNote: boolean) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (!hasNote || !onRequestDeleteNote || e.button === 2) return;
+      longPressFiredRef.current = false;
+      pressStartRef.current = { x: e.clientX, y: e.clientY };
+      clearPressTimer();
+      pressStartRef.current = { x: e.clientX, y: e.clientY };
+      pressTimerRef.current = window.setTimeout(() => {
+        longPressFiredRef.current = true;
+        onRequestDeleteNote(key);
+      }, 520);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+      const start = pressStartRef.current;
+      if (!start) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+        clearPressTimer();
+      }
+    },
+    onPointerUp: clearPressTimer,
+    onPointerLeave: clearPressTimer,
+    onPointerCancel: clearPressTimer,
+    onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (hasNote && onRequestDeleteNote) e.preventDefault();
+    },
+    onClick: () => {
+      if (longPressFiredRef.current) {
+        longPressFiredRef.current = false;
+        return;
+      }
+      onSelectDate(key);
+    },
+  });
 
   const { todayGroup, tomorrowGroup, weekGroups, weekCounts } = useMemo(() => {
     const todayDate = parseDateKey(todayKey);
@@ -131,8 +178,8 @@ export const SidebarTasks: React.FC<SidebarTasksProps> = ({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => onSelectDate(todayGroup.key)}
-            className="flex items-center gap-1.5 min-w-0 text-left group"
+            {...getLongPressHandlers(todayGroup.key, todayGroup.hasNote)}
+            className="flex items-center gap-1.5 min-w-0 text-left group select-none [-webkit-touch-callout:none]"
           >
             <CheckSquare className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
             <span className="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition truncate">
@@ -157,8 +204,8 @@ export const SidebarTasks: React.FC<SidebarTasksProps> = ({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => onSelectDate(tomorrowGroup.key)}
-            className="flex items-center gap-1.5 min-w-0 text-left group"
+            {...getLongPressHandlers(tomorrowGroup.key, tomorrowGroup.hasNote)}
+            className="flex items-center gap-1.5 min-w-0 text-left group select-none [-webkit-touch-callout:none]"
           >
             <CalendarClock className="w-3.5 h-3.5 text-sky-500 flex-shrink-0" />
             <span className="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition truncate">
@@ -224,8 +271,8 @@ export const SidebarTasks: React.FC<SidebarTasksProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => onSelectDate(group.key)}
-                    className="w-full flex items-center justify-between gap-2 mb-1 text-left"
+                    {...getLongPressHandlers(group.key, group.hasNote)}
+                    className="w-full flex items-center justify-between gap-2 mb-1 text-left select-none [-webkit-touch-callout:none]"
                   >
                     <span className="text-[11px] font-semibold capitalize text-slate-600 dark:text-slate-300 truncate hover:text-emerald-600 dark:hover:text-emerald-400 transition">
                       {group.label}

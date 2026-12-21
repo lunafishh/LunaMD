@@ -22,14 +22,16 @@ import {
   DEFAULT_BIRTHDAYS_NAME,
   DEFAULT_TEMPLATE_NAME,
   MAX_JSON_BG_BYTES,
+  TEMPLATE_TAG_SUGGESTIONS,
   buildNotesZipBlob,
   countBirthdays,
   createDefaultBirthdaysTemplate,
   defaultTemplate,
   enhanceBirthdayCallouts,
+  extractTasksFromMarkdown,
   formatDateKey,
   formatShortFR,
-  formatSidebarDate,
+  getBirthdaysForDate,
   getTodayKey,
   highlightInlineTags,
   isBirthdaysFilename,
@@ -45,8 +47,15 @@ import {
   toggleCheckboxInMarkdown,
   type LunaState,
   type NoteRecord,
+  type NotificationSettings,
   type ZipBackgroundInput,
 } from './lib/luna';
+import {
+  currentHHMM,
+  getNotificationPermission,
+  requestNotificationPermission,
+  sendLocalNotification,
+} from './lib/notifications';
 import {
   blobToDataUrl,
   dataUrlToBlob,
@@ -110,6 +119,15 @@ export default function App() {
   const [saveLabel, setSaveLabel] = useState('Sauvegardé');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermission());
+  const [tagAutocomplete, setTagAutocomplete] = useState<{
+    start: number;
+    end: number;
+    query: string;
+  } | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -280,13 +298,224 @@ export default function App() {
         setSaveLabel('Sauvegardé');
         showToast('Sauvegardé localement');
       } else if (e.key === 'Escape') {
-        if (settingsOpen) setSettingsOpen(false);
+        if (pendingDeleteDate) setPendingDeleteDate(null);
+        else if (settingsOpen) setSettingsOpen(false);
         else setDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, showToast, toggleMode]);
+  }, [pendingDeleteDate, settingsOpen, showToast, toggleMode]);
+
+  // Notifications locales Chrome Android (PWA)
+  const checkScheduledNotifications = useCallback(async () => {
+    const cur = stateRef.current;
+    const notif = cur.notifications;
+    if (!notif?.enabled) return;
+    if (getNotificationPermission() !== 'granted') return;
+
+    const today = getTodayKey();
+    const nowHHMM = currentHHMM();
+    const patch: Partial<NotificationSettings> = {};
+
+    if (
+      notif.dailyReminder &&
+      notif.lastDailySentDate !== today &&
+      nowHHMM >= notif.dailyTime
+    ) {
+      const ok = await sendLocalNotification(
+        'LunaMD — Note du jour',
+        `N’oublie pas de remplir ta note du ${formatShortFR(today)}.`,
+        'lunamd-daily',
+        today
+      );
+      if (ok) patch.lastDailySentDate = today;
+    }
+
+    if (
+      notif.birthdayAlerts &&
+      notif.lastBirthdaySentDate !== today &&
+      nowHHMM >= notif.birthdayTime
+    ) {
+      const names = getBirthdaysForDate(today, parseBirthdays(cur.birthdays));
+      if (names.length > 0) {
+        const ok = await sendLocalNotification(
+          `Anniversaire${names.length > 1 ? 's' : ''} aujourd’hui`,
+          names.join(', '),
+          'lunamd-birthday',
+          today
+        );
+        if (ok) patch.lastBirthdaySentDate = today;
+      }
+    }
+
+    if (
+      notif.tasksReminder &&
+      notif.lastTasksSentDate !== today &&
+      nowHHMM >= notif.tasksTime
+    ) {
+      const todayNote = cur.notes[today];
+      const remaining = todayNote
+        ? extractTasksFromMarkdown(todayNote.content).filter((t) => !t.checked).length
+        : 0;
+      if (remaining > 0) {
+        const ok = await sendLocalNotification(
+          'LunaMD — Tâches restantes',
+          `${remaining} tâche${remaining > 1 ? 's' : ''} non cochée${remaining > 1 ? 's' : ''} aujourd’hui.`,
+          'lunamd-tasks',
+          today
+        );
+        if (ok) patch.lastTasksSentDate = today;
+      }
+    }
+
+    if (Object.keys(patch).length > 0) {
+      persistState((prev) => ({
+        ...prev,
+        notifications: { ...prev.notifications, ...patch },
+      }));
+    }
+  }, [persistState]);
+
+  useEffect(() => {
+    void checkScheduledNotifications();
+    const interval = window.setInterval(() => void checkScheduledNotifications(), 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        setNotificationPermission(getNotificationPermission());
+        void checkScheduledNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [checkScheduledNotifications]);
+
+  const handleUpdateNotifications = useCallback(
+    (patch: Partial<NotificationSettings>) => {
+      persistState((prev) => ({
+        ...prev,
+        notifications: { ...prev.notifications, ...patch },
+      }));
+    },
+    [persistState]
+  );
+
+  const handleRequestNotificationPermission = useCallback(async () => {
+    const result = await requestNotificationPermission();
+    setNotificationPermission(result);
+    if (result === 'granted') {
+      persistState((prev) => ({
+        ...prev,
+        notifications: { ...prev.notifications, enabled: true },
+      }));
+      showToast('Notifications autorisées');
+    } else if (result === 'denied') {
+      showToast('Notifications bloquées dans les réglages du navigateur');
+    }
+  }, [persistState, showToast]);
+
+  const handleTestNotification = useCallback(async () => {
+    let perm = getNotificationPermission();
+    if (perm === 'default') {
+      perm = await requestNotificationPermission();
+      setNotificationPermission(perm);
+    }
+    if (perm !== 'granted') {
+      showToast('Autorisez d’abord les notifications');
+      return;
+    }
+    const ok = await sendLocalNotification(
+      'LunaMD',
+      'Les notifications locales fonctionnent sur cet appareil.',
+      'lunamd-test',
+      getTodayKey()
+    );
+    showToast(ok ? 'Notification envoyée' : 'Impossible d’afficher la notification');
+  }, [showToast]);
+
+  const handleDeleteNote = useCallback(
+    (dateKey: string) => {
+      setPendingDeleteDate(null);
+      let nextToOpen: string | null = null;
+      persistState((prev) => {
+        if (!prev.notes[dateKey]) return prev;
+        const nextNotes = { ...prev.notes };
+        delete nextNotes[dateKey];
+        if (dateKey === activeDate) {
+          const remaining = Object.keys(nextNotes).sort((a, b) => b.localeCompare(a));
+          nextToOpen = remaining[0] || getTodayKey();
+          if (!nextNotes[nextToOpen]) {
+            const bMap = parseBirthdays(prev.birthdays);
+            nextNotes[nextToOpen] = {
+              content: syncBirthdayBlockInMarkdown(
+                defaultTemplate(nextToOpen, prev.template),
+                nextToOpen,
+                bMap
+              ),
+              updatedAt: new Date().toISOString(),
+            };
+          }
+        }
+        return { ...prev, notes: nextNotes };
+      });
+      if (nextToOpen) {
+        setEditorDoc('note');
+        setActiveDate(nextToOpen);
+      }
+      showToast(`Note ${dateKey}.md supprimée`);
+    },
+    [activeDate, persistState, showToast]
+  );
+
+  const updateTagAutocomplete = useCallback(
+    (val: string, cursorPos: number | null) => {
+      if (editorDoc !== 'template' || cursorPos === null) {
+        setTagAutocomplete(null);
+        return;
+      }
+      const before = val.slice(0, cursorPos);
+      const match = before.match(/(^|[\s(])#([a-zA-ZÀ-ÿ-]*)$/);
+      if (!match) {
+        setTagAutocomplete(null);
+        return;
+      }
+      const query = match[2].toLowerCase();
+      const start = cursorPos - match[2].length - 1;
+      setTagAutocomplete({ start, end: cursorPos, query });
+    },
+    [editorDoc]
+  );
+
+  const applyTemplateTagSuggestion = useCallback(
+    (tag: string) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const val = editor.value;
+      const start = tagAutocomplete ? tagAutocomplete.start : editor.selectionStart;
+      const end = tagAutocomplete ? tagAutocomplete.end : editor.selectionEnd;
+      const needsLeadingSpace =
+        !tagAutocomplete && start > 0 && !/[\s(\n]/.test(val[start - 1]);
+      const needsTrailingSpace = end < val.length ? !/[\s).,;:!?\n]/.test(val[end]) : true;
+      const insertion = `${needsLeadingSpace ? ' ' : ''}${tag}${needsTrailingSpace ? ' ' : ''}`;
+      const nextVal = val.slice(0, start) + insertion + val.slice(end);
+      const nextCursor = start + insertion.length;
+      setTagAutocomplete(null);
+      persistState((prev) => ({
+        ...prev,
+        template: nextVal,
+        templateUpdatedAt: new Date().toISOString(),
+      }));
+      setSaveLabel('Sauvegardé');
+      window.requestAnimationFrame(() => {
+        editor.focus();
+        editor.setSelectionRange(nextCursor, nextCursor);
+      });
+    },
+    [persistState, tagAutocomplete]
+  );
 
   const handleEditorChange = (val: string) => {
     if (editorDoc === 'template') {
@@ -295,9 +524,11 @@ export default function App() {
         template: val,
         templateUpdatedAt: new Date().toISOString(),
       }));
+      updateTagAutocomplete(val, editorRef.current?.selectionStart ?? null);
       setSaveLabel('Sauvegardé');
       return;
     }
+    setTagAutocomplete(null);
     if (editorDoc === 'birthdays') {
       persistState((prev) => ({
         ...prev,
@@ -529,6 +760,7 @@ export default function App() {
           birthdays: nextBirthdays,
           ...(nextBirthdaysUpdatedAt ? { birthdaysUpdatedAt: nextBirthdaysUpdatedAt } : {}),
           ...(restoredBgMeta ? { backgroundMeta: restoredBgMeta } : {}),
+          ...(parsed.notifications ? { notifications: parsed.notifications } : {}),
         };
       });
 
@@ -921,21 +1153,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Bouton Aujourd'hui */}
-        <div className="px-3 pb-2">
-          <button
-            type="button"
-            onClick={() => {
-              goToToday();
-              setDrawerOpen(false);
-            }}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold shadow-sm active:scale-[0.98] transition whitespace-nowrap"
-          >
-            <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="truncate">Aujourd'hui ({formatSidebarDate(todayKey)})</span>
-          </button>
-        </div>
-
         {/* Sélecteur Calendrier / Tâches */}
         <div className="px-3 pb-2.5">
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
@@ -976,6 +1193,7 @@ export default function App() {
               openDate(key);
               setDrawerOpen(false);
             }}
+            onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
           />
         ) : (
           <SidebarTasks
@@ -987,6 +1205,7 @@ export default function App() {
               setDrawerOpen(false);
             }}
             onToggleTask={handleToggleTaskForDate}
+            onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
           />
         )}
 
@@ -1049,15 +1268,28 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex items-center gap-1 flex-shrink-0">
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={goToToday}
+              title={`Aujourd'hui (${formatShortFR(todayKey)})`}
+              aria-label="Aller à aujourd'hui"
+              className={`w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95 ${
+                editorDoc === 'note' && activeDate === todayKey
+                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                  : 'glass-chip-btn text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+              }`}
+            >
+              <Calendar className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={toggleMode}
-              title="Basculer Lecture / Édition (Cmd+E)"
-              className="glass-chip-btn h-9 px-3 flex items-center gap-1.5 rounded-xl text-xs font-semibold transition active:scale-95 whitespace-nowrap"
+              title={isEditing ? 'Passer en lecture (Cmd+E)' : 'Éditer la note (Cmd+E)'}
+              aria-label={isEditing ? 'Passer en lecture' : 'Éditer la note'}
+              className="glass-chip-btn w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95"
             >
-              {isEditing ? <BookOpen className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
-              <span>{isEditing ? 'Lire' : 'Éditer'}</span>
+              {isEditing ? <BookOpen className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
             </button>
           </div>
         </header>
@@ -1112,23 +1344,86 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <textarea
-              ref={editorRef}
-              id="md-editor"
-              spellCheck
-              value={activeNoteContent}
-              onChange={(e) => handleEditorChange(e.target.value)}
-              placeholder={
-                editorDoc === 'template'
-                  ? `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n`
-                  : editorDoc === 'birthdays'
-                    ? `Janvier:\n01: \n02: Marie, Paul\n`
-                    : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
-              }
-              className="w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400/50 overflow-y-auto"
-            />
+            <div className="relative w-full h-full">
+              <textarea
+                ref={editorRef}
+                id="md-editor"
+                spellCheck
+                value={activeNoteContent}
+                onChange={(e) => handleEditorChange(e.target.value)}
+                onClick={() =>
+                  updateTagAutocomplete(
+                    editorRef.current?.value || '',
+                    editorRef.current?.selectionStart ?? null
+                  )
+                }
+                onKeyUp={() =>
+                  updateTagAutocomplete(
+                    editorRef.current?.value || '',
+                    editorRef.current?.selectionStart ?? null
+                  )
+                }
+                placeholder={
+                  editorDoc === 'template'
+                    ? `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n`
+                    : editorDoc === 'birthdays'
+                      ? `Janvier:\n01: \n02: Marie, Paul\n`
+                      : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
+                }
+                className="w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400/50 overflow-y-auto"
+              />
+              {editorDoc === 'template' &&
+                tagAutocomplete &&
+                TEMPLATE_TAG_SUGGESTIONS.some((t) =>
+                  t.slice(1).startsWith(tagAutocomplete.query)
+                ) && (
+                  <div className="glass-modal fixed sm:absolute bottom-24 sm:bottom-3 left-4 right-4 sm:left-10 sm:right-auto sm:max-w-md z-30 rounded-xl p-1.5 flex flex-wrap gap-1 shadow-lg">
+                    {TEMPLATE_TAG_SUGGESTIONS.filter((t) =>
+                      t.slice(1).startsWith(tagAutocomplete.query)
+                    ).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => applyTemplateTagSuggestion(tag)}
+                        className={`px-2.5 py-1 rounded-lg font-mono text-xs font-semibold transition active:scale-95 ${
+                          tag === '#recurrent'
+                            ? 'bg-amber-400/25 text-amber-800 dark:text-amber-200 hover:bg-amber-400/40'
+                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+            </div>
           )}
         </div>
+
+        {/* Barre de proposition de tags dans le modèle */}
+        {isEditing && editorDoc === 'template' && (
+          <div className="glass-toolbar px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto border-b border-black/[0.06] dark:border-white/[0.08]">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex-shrink-0">
+              Tags
+            </span>
+            {TEMPLATE_TAG_SUGGESTIONS.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyTemplateTagSuggestion(tag)}
+                className={`px-2 py-1 rounded-lg font-mono text-[11px] font-semibold flex-shrink-0 transition active:scale-95 ${
+                  tag === '#recurrent'
+                    ? 'bg-amber-400/20 text-amber-800 dark:text-amber-200 border border-amber-400/35'
+                    : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200 hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-300'
+                }`}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Toolbar d'édition glassmorphique */}
         {isEditing && (
@@ -1188,7 +1483,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Modale Paramètres */}
+      {/* Modale Paramètres (plein écran par onglets) */}
       <SettingsModal
         open={settingsOpen}
         darkMode={state.darkMode}
@@ -1200,6 +1495,8 @@ export default function App() {
         activeDate={activeDate}
         backgroundMeta={state.backgroundMeta}
         backgroundUrl={backgroundUrl}
+        notifications={state.notifications}
+        notificationPermission={notificationPermission}
         onClose={() => setSettingsOpen(false)}
         onToggleTheme={() => persistState((prev) => ({ ...prev, darkMode: !prev.darkMode }))}
         onImportJson={(e, mode) => void handleImportJson(e, mode)}
@@ -1210,9 +1507,54 @@ export default function App() {
         onImportBackground={(e) => void handleImportBackground(e)}
         onRemoveBackground={() => void handleRemoveBackground()}
         onUpdateBackgroundStyle={handleUpdateBackgroundStyle}
+        onUpdateNotifications={handleUpdateNotifications}
+        onRequestNotificationPermission={() => void handleRequestNotificationPermission()}
+        onTestNotification={() => void handleTestNotification()}
         onImportMd={handleImportMd}
         onExportAllZip={() => void handleExportAllZip()}
       />
+
+      {/* Modale confirmation suppression de note */}
+      {pendingDeleteDate && (
+        <div
+          className="fixed inset-0 z-[55] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-note-title"
+        >
+          <div
+            onClick={() => setPendingDeleteDate(null)}
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+          />
+          <div className="glass-modal relative w-full max-w-sm rounded-2xl p-5 space-y-4 text-slate-900 dark:text-slate-100">
+            <div className="space-y-1.5">
+              <h3 id="delete-note-title" className="font-display font-bold text-base tracking-tight">
+                Supprimer cette note ?
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Le fichier <code className="font-mono font-semibold">{pendingDeleteDate}.md</code>{' '}
+                sera supprimé définitivement de cet appareil.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteDate(null)}
+                className="glass-chip-btn py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteNote(pendingDeleteDate)}
+                className="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 active:scale-[0.98] transition"
+              >
+                Supprimer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toasts glassmorphiques */}
       <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm">

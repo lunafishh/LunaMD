@@ -1,4 +1,11 @@
 import { marked } from 'marked';
+import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  sanitizeNotificationSettings,
+  type NotificationSettings,
+} from './notifications';
+
+export { DEFAULT_NOTIFICATION_SETTINGS, type NotificationSettings };
 
 export interface NoteRecord {
   content: string;
@@ -22,6 +29,7 @@ export interface LunaState {
   birthdays: string;
   birthdaysUpdatedAt?: string;
   backgroundMeta?: BackgroundMeta;
+  notifications: NotificationSettings;
   lastBackupAt?: string;
 }
 
@@ -36,6 +44,7 @@ export interface LunaBackupPayload {
   birthdaysUpdatedAt?: string;
   backgroundMeta?: BackgroundMeta;
   backgroundDataUrl?: string;
+  notifications?: NotificationSettings;
   notes: Record<string, NoteRecord>;
 }
 
@@ -339,6 +348,21 @@ export interface MarkdownTask {
   checked: boolean;
 }
 
+export const TEMPLATE_TAG_SUGGESTIONS = [
+  '#lundi',
+  '#mardi',
+  '#mercredi',
+  '#jeudi',
+  '#vendredi',
+  '#samedi',
+  '#dimanche',
+  '#semaine',
+  '#weekend',
+  '#recurrent',
+] as const;
+
+const RECURRENT_TAG_REGEX = /(^|[\s(])#r[eé]current(?=$|[\s).,;:!?])/i;
+
 export function extractTasksFromMarkdown(content: string): MarkdownTask[] {
   if (!content || typeof content !== 'string') return [];
   const tasks: MarkdownTask[] = [];
@@ -348,7 +372,7 @@ export function extractTasksFromMarkdown(content: string): MarkdownTask[] {
   while ((match = regex.exec(content)) !== null) {
     const text = match[2].trim();
     const checked = match[1].toLowerCase() === 'x';
-    if (text.length > 0) {
+    if (text.length > 0 && !RECURRENT_TAG_REGEX.test(text)) {
       tasks.push({ index: idx, text, checked });
     }
     idx++;
@@ -445,6 +469,7 @@ export function buildBackupJson(
     ...(state.birthdaysUpdatedAt ? { birthdaysUpdatedAt: state.birthdaysUpdatedAt } : {}),
     ...(state.backgroundMeta ? { backgroundMeta: state.backgroundMeta } : {}),
     ...(backgroundDataUrl ? { backgroundDataUrl } : {}),
+    notifications: sanitizeNotificationSettings(state.notifications),
     notes: sanitizeNotesMap(state.notes),
   };
   return JSON.stringify(payload, null, 2);
@@ -480,6 +505,7 @@ export function parseBackupJson(rawText: string): {
   birthdaysUpdatedAt?: string;
   backgroundMeta?: BackgroundMeta;
   backgroundDataUrl?: string;
+  notifications?: NotificationSettings;
 } | null {
   try {
     const parsed = JSON.parse(rawText) as unknown;
@@ -492,6 +518,10 @@ export function parseBackupJson(rawText: string): {
     }
     const notes = sanitizeNotesMap(obj.notes);
     const backgroundMeta = sanitizeBackgroundMeta(obj.backgroundMeta);
+    const notifications =
+      obj.notifications && typeof obj.notifications === 'object'
+        ? sanitizeNotificationSettings(obj.notifications)
+        : undefined;
     return {
       notes,
       ...(typeof obj.templateName === 'string' && obj.templateName.trim()
@@ -509,6 +539,7 @@ export function parseBackupJson(rawText: string): {
       ...(typeof obj.backgroundDataUrl === 'string' && obj.backgroundDataUrl.startsWith('data:')
         ? { backgroundDataUrl: obj.backgroundDataUrl }
         : {}),
+      ...(notifications ? { notifications } : {}),
     };
   } catch {
     return null;
@@ -711,6 +742,7 @@ export function loadLunaState(): LunaState {
     templateName: DEFAULT_TEMPLATE_NAME,
     template: '',
     birthdays: createDefaultBirthdaysTemplate(),
+    notifications: { ...DEFAULT_NOTIFICATION_SETTINGS },
   };
 
   try {
@@ -741,6 +773,7 @@ export function loadLunaState(): LunaState {
         ? { birthdaysUpdatedAt: obj.birthdaysUpdatedAt }
         : {}),
       ...(backgroundMeta ? { backgroundMeta } : {}),
+      notifications: sanitizeNotificationSettings(obj.notifications),
       ...(typeof obj.lastBackupAt === 'string' ? { lastBackupAt: obj.lastBackupAt } : {}),
     };
   } catch {

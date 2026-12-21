@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Cake, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   formatDateKey,
@@ -15,6 +15,7 @@ interface SidebarCalendarProps {
   notes: Record<string, NoteRecord>;
   birthdaysMap: Record<string, string[]>;
   onSelectDate: (dateKey: string) => void;
+  onRequestDeleteNote: (dateKey: string) => void;
 }
 
 const WEEKDAYS_FR = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -25,11 +26,65 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
   notes,
   birthdaysMap,
   onSelectDate,
+  onRequestDeleteNote,
 }) => {
   const initialDate = parseDateKey(activeDate);
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
   const [lastActiveDate, setLastActiveDate] = useState(activeDate);
+
+  const pressTimerRef = useRef<number | null>(null);
+  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef(false);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressStartRef.current = null;
+  };
+
+  const getLongPressHandlers = (key: string, enabled: boolean) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (!enabled || e.button === 2) return;
+      longPressFiredRef.current = false;
+      pressStartRef.current = { x: e.clientX, y: e.clientY };
+      clearPressTimer();
+      pressStartRef.current = { x: e.clientX, y: e.clientY };
+      pressTimerRef.current = window.setTimeout(() => {
+        longPressFiredRef.current = true;
+        if (navigator.vibrate) {
+          try {
+            navigator.vibrate(25);
+          } catch {
+            // ignore
+          }
+        }
+        onRequestDeleteNote(key);
+      }, 520);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+      const start = pressStartRef.current;
+      if (!start) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+        clearPressTimer();
+      }
+    },
+    onPointerUp: clearPressTimer,
+    onPointerLeave: clearPressTimer,
+    onPointerCancel: clearPressTimer,
+    onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (enabled) e.preventDefault();
+    },
+    onClick: () => {
+      if (longPressFiredRef.current) {
+        longPressFiredRef.current = false;
+        return;
+      }
+      onSelectDate(key);
+    },
+  });
 
   // Follow activeDate month when user navigates via arrows or "Aujourd'hui"
   if (activeDate !== lastActiveDate) {
@@ -167,10 +222,10 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
               <button
                 key={key}
                 type="button"
-                title={title}
-                onClick={() => onSelectDate(key)}
+                title={hasNote ? `${title} — appui long pour supprimer` : title}
                 aria-label={title}
-                className={`relative aspect-square rounded-lg flex flex-col items-center justify-center text-[11px] leading-none tabular-nums transition active:scale-95 ${cellStyle}`}
+                {...getLongPressHandlers(key, hasNote)}
+                className={`relative aspect-square rounded-lg flex flex-col items-center justify-center text-[11px] leading-none tabular-nums transition active:scale-95 select-none [-webkit-touch-callout:none] ${cellStyle}`}
               >
                 {hasBirthday ? (
                   <Cake
@@ -226,8 +281,9 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
               <button
                 key={key}
                 type="button"
-                onClick={() => onSelectDate(key)}
-                className={`w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between gap-2 ${
+                title="Appui long pour supprimer"
+                {...getLongPressHandlers(key, true)}
+                className={`w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between gap-2 select-none [-webkit-touch-callout:none] ${
                   isActive
                     ? 'glass-note-active font-semibold text-slate-900 dark:text-white'
                     : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-slate-800 dark:text-slate-200'
