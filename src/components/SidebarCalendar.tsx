@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Cake, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   formatDateKey,
   formatSidebarDate,
+  getBirthdaysForDate,
   getTodayKey,
   parseDateKey,
   type NoteRecord,
@@ -10,8 +11,9 @@ import {
 
 interface SidebarCalendarProps {
   activeDate: string;
-  isTemplateMode: boolean;
+  isNoteDoc: boolean;
   notes: Record<string, NoteRecord>;
+  birthdaysMap: Record<string, string[]>;
   onSelectDate: (dateKey: string) => void;
 }
 
@@ -19,8 +21,9 @@ const WEEKDAYS_FR = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
   activeDate,
-  isTemplateMode,
+  isNoteDoc,
   notes,
+  birthdaysMap,
   onSelectDate,
 }) => {
   const initialDate = parseDateKey(activeDate);
@@ -126,27 +129,62 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
         <div className="grid grid-cols-7 gap-1">
           {cells.map(({ key, day, inMonth }) => {
             const hasNote = Boolean(notes[key]);
-            const isSelected = !isTemplateMode && key === activeDate;
+            const dayBirthdays = getBirthdaysForDate(key, birthdaysMap);
+            const hasBirthday = dayBirthdays.length > 0;
+            const isSelected = isNoteDoc && key === activeDate;
             const isToday = key === todayKey;
+
+            let cellStyle = '';
+            if (isSelected && hasBirthday) {
+              cellStyle =
+                'bg-amber-400 text-slate-950 font-bold shadow-sm ring-2 ring-amber-300/80';
+            } else if (isSelected) {
+              cellStyle = 'bg-emerald-500 text-slate-950 font-bold shadow-sm';
+            } else if (hasBirthday && inMonth) {
+              cellStyle =
+                'bg-amber-400/25 dark:bg-amber-400/20 text-amber-800 dark:text-amber-200 ring-1 ring-amber-400/75 font-semibold hover:bg-amber-400/35 dark:hover:bg-amber-400/30';
+            } else if (hasBirthday) {
+              cellStyle =
+                'bg-amber-400/12 text-amber-700/75 dark:text-amber-300/65 ring-1 ring-amber-400/40 hover:bg-amber-400/20';
+            } else if (isToday) {
+              cellStyle =
+                'ring-1 ring-emerald-500/70 font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]';
+            } else if (inMonth) {
+              cellStyle =
+                'text-slate-800 dark:text-slate-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]';
+            } else {
+              cellStyle =
+                'text-slate-400 dark:text-slate-600 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]';
+            }
+
+            const title = hasBirthday
+              ? `Anniversaire : ${dayBirthdays.join(', ')}`
+              : hasNote
+                ? `${key} (note existante)`
+                : key;
 
             return (
               <button
                 key={key}
                 type="button"
+                title={title}
                 onClick={() => onSelectDate(key)}
-                aria-label={`${key}${hasNote ? ' (note existante)' : ''}`}
-                className={`relative aspect-square rounded-lg flex flex-col items-center justify-center text-[11px] leading-none tabular-nums transition active:scale-95 ${
-                  isSelected
-                    ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm'
-                    : isToday
-                      ? 'ring-1 ring-emerald-500/70 font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
-                      : inMonth
-                        ? 'text-slate-800 dark:text-slate-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
-                        : 'text-slate-400 dark:text-slate-600 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
-                }`}
+                aria-label={title}
+                className={`relative aspect-square rounded-lg flex flex-col items-center justify-center text-[11px] leading-none tabular-nums transition active:scale-95 ${cellStyle}`}
               >
+                {hasBirthday ? (
+                  <Cake
+                    className={`w-2.5 h-2.5 mb-0.5 ${
+                      isSelected
+                        ? 'text-slate-950'
+                        : inMonth
+                          ? 'text-amber-600 dark:text-amber-300'
+                          : 'text-amber-600/60 dark:text-amber-300/60'
+                    }`}
+                  />
+                ) : null}
                 <span>{day}</span>
-                {hasNote && (
+                {hasNote && !hasBirthday && (
                   <span
                     className={`w-1 h-1 rounded-full mt-0.5 ${
                       isSelected
@@ -154,6 +192,13 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
                         : inMonth
                           ? 'bg-emerald-500'
                           : 'bg-emerald-500/45'
+                    }`}
+                  />
+                )}
+                {hasNote && hasBirthday && (
+                  <span
+                    className={`absolute top-0.5 right-0.5 w-1 h-1 rounded-full ${
+                      isSelected ? 'bg-slate-950/70' : 'bg-emerald-500'
                     }`}
                   />
                 )}
@@ -175,7 +220,8 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
           </div>
         ) : (
           monthKeys.map((key) => {
-            const isActive = !isTemplateMode && key === activeDate;
+            const isActive = isNoteDoc && key === activeDate;
+            const dayBirthdays = getBirthdaysForDate(key, birthdaysMap);
             return (
               <button
                 key={key}
@@ -188,11 +234,19 @@ export const SidebarCalendar: React.FC<SidebarCalendarProps> = ({
                 }`}
               >
                 <span className="text-xs capitalize truncate">{formatSidebarDate(key)}</span>
-                {key === todayKey && (
-                  <span className="luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0">
-                    Jour
-                  </span>
-                )}
+                <span className="flex items-center gap-1 flex-shrink-0">
+                  {dayBirthdays.length > 0 && (
+                    <span
+                      title={`Anniversaire : ${dayBirthdays.join(', ')}`}
+                      className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-400/25 text-amber-700 dark:text-amber-300"
+                    >
+                      <Cake className="w-3 h-3" />
+                    </span>
+                  )}
+                  {key === todayKey && (
+                    <span className="luna-tag !text-[9px] !py-0 !px-1.5 !m-0">Jour</span>
+                  )}
+                </span>
               </button>
             );
           })

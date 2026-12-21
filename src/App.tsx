@@ -6,45 +6,64 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   List,
   Menu,
   Moon,
   Pencil,
-  Search,
   Settings,
   Sun,
   Tag,
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_BIRTHDAYS_NAME,
   DEFAULT_TEMPLATE_NAME,
+  MAX_JSON_BG_BYTES,
   buildNotesZipBlob,
+  countBirthdays,
+  createDefaultBirthdaysTemplate,
   defaultTemplate,
+  enhanceBirthdayCallouts,
   formatDateKey,
   formatShortFR,
   formatSidebarDate,
   getTodayKey,
   highlightInlineTags,
+  isBirthdaysFilename,
   isTemplateFilename,
   loadLunaState,
   parseBackupJson,
+  parseBirthdays,
   parseDateKey,
   parseFrontmatter,
   renderMarkdownSafe,
   saveLunaState,
+  syncBirthdayBlockInMarkdown,
   toggleCheckboxInMarkdown,
   type LunaState,
   type NoteRecord,
+  type ZipBackgroundInput,
 } from './lib/luna';
+import {
+  blobToDataUrl,
+  dataUrlToBlob,
+  deleteBackgroundBlob,
+  loadBackgroundBlob,
+  saveBackgroundBlob,
+} from './lib/backgroundStore';
 import { SettingsModal, type BackupImportMode } from './components/SettingsModal';
 import { SidebarCalendar } from './components/SidebarCalendar';
+import { SidebarTasks } from './components/SidebarTasks';
 
 interface ToastItem {
   id: number;
   message: string;
 }
+
+type EditorDocType = 'note' | 'template' | 'birthdays';
 
 export default function App() {
   const [state, setState] = useState<LunaState>(() => {
@@ -52,12 +71,27 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const paramDate = params.get('date');
     const startKey = paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : getTodayKey();
+    const bMap = parseBirthdays(initial.birthdays);
     if (!initial.notes[startKey]) {
       initial.notes[startKey] = {
-        content: defaultTemplate(startKey, initial.template),
+        content: syncBirthdayBlockInMarkdown(
+          defaultTemplate(startKey, initial.template),
+          startKey,
+          bMap
+        ),
         updatedAt: new Date().toISOString(),
       };
       saveLunaState(initial);
+    } else {
+      const synced = syncBirthdayBlockInMarkdown(initial.notes[startKey].content, startKey, bMap);
+      if (synced !== initial.notes[startKey].content) {
+        initial.notes[startKey] = {
+          ...initial.notes[startKey],
+          content: synced,
+          updatedAt: new Date().toISOString(),
+        };
+        saveLunaState(initial);
+      }
     }
     return initial;
   });
@@ -69,13 +103,13 @@ export default function App() {
   });
 
   const [isEditing, setIsEditing] = useState(false);
-  const [isTemplateMode, setIsTemplateMode] = useState(false);
+  const [editorDoc, setEditorDoc] = useState<EditorDocType>('note');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<'list' | 'calendar'>('calendar');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarTab, setSidebarTab] = useState<'calendar' | 'tasks'>('calendar');
   const [saveLabel, setSaveLabel] = useState('Sauvegardé');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -83,6 +117,52 @@ export default function App() {
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const bodyContainerRef = useRef<HTMLDivElement | null>(null);
   const toastIdRef = useRef(1);
+  const bgUrlRef = useRef<string | null>(null);
+
+  const applyBgObjectUrl = useCallback((blob: Blob | null) => {
+    if (bgUrlRef.current) {
+      URL.revokeObjectURL(bgUrlRef.current);
+      bgUrlRef.current = null;
+    }
+    if (!blob) {
+      setBackgroundUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    bgUrlRef.current = url;
+    setBackgroundUrl(url);
+  }, []);
+
+  // Load persisted custom background from IndexedDB on mount
+  useEffect(() => {
+    let active = true;
+    void loadBackgroundBlob().then((record) => {
+      if (!active || !record) return;
+      applyBgObjectUrl(record.blob);
+      setState((prev) => {
+        if (prev.backgroundMeta) return prev;
+        const next: LunaState = {
+          ...prev,
+          backgroundMeta: {
+            filename: record.filename,
+            mimeType: record.mimeType,
+            opacity: 0.35,
+            blur: 2,
+            updatedAt: record.updatedAt,
+          },
+        };
+        saveLunaState(next);
+        return next;
+      });
+    });
+    return () => {
+      active = false;
+      if (bgUrlRef.current) {
+        URL.revokeObjectURL(bgUrlRef.current);
+        bgUrlRef.current = null;
+      }
+    };
+  }, [applyBgObjectUrl]);
 
   const showToast = useCallback((message: string) => {
     const id = toastIdRef.current++;
@@ -114,19 +194,43 @@ export default function App() {
     }
   }, [state.darkMode]);
 
+  // Birthdays parsed map
+  const birthdaysMap = useMemo(() => parseBirthdays(state.birthdays), [state.birthdays]);
+  const birthdaysCount = useMemo(() => countBirthdays(birthdaysMap), [birthdaysMap]);
+
   // Navigation
   const openDate = useCallback(
     (dateKey: string) => {
-      setIsTemplateMode(false);
+      setEditorDoc('note');
       setActiveDate(dateKey);
       persistState((prev) => {
-        if (prev.notes[dateKey]) return prev;
+        const bMap = parseBirthdays(prev.birthdays);
+        const existing = prev.notes[dateKey];
+        if (!existing) {
+          return {
+            ...prev,
+            notes: {
+              ...prev.notes,
+              [dateKey]: {
+                content: syncBirthdayBlockInMarkdown(
+                  defaultTemplate(dateKey, prev.template),
+                  dateKey,
+                  bMap
+                ),
+                updatedAt: new Date().toISOString(),
+              },
+            },
+          };
+        }
+        const synced = syncBirthdayBlockInMarkdown(existing.content, dateKey, bMap);
+        if (synced === existing.content) return prev;
         return {
           ...prev,
           notes: {
             ...prev.notes,
             [dateKey]: {
-              content: defaultTemplate(dateKey, prev.template),
+              ...existing,
+              content: synced,
               updatedAt: new Date().toISOString(),
             },
           },
@@ -185,11 +289,20 @@ export default function App() {
   }, [settingsOpen, showToast, toggleMode]);
 
   const handleEditorChange = (val: string) => {
-    if (isTemplateMode) {
+    if (editorDoc === 'template') {
       persistState((prev) => ({
         ...prev,
         template: val,
         templateUpdatedAt: new Date().toISOString(),
+      }));
+      setSaveLabel('Sauvegardé');
+      return;
+    }
+    if (editorDoc === 'birthdays') {
+      persistState((prev) => ({
+        ...prev,
+        birthdays: val,
+        birthdaysUpdatedAt: new Date().toISOString(),
       }));
       setSaveLabel('Sauvegardé');
       return;
@@ -221,7 +334,7 @@ export default function App() {
 
   const handleToggleTask = useCallback(
     (taskIndex: number) => {
-      if (isTemplateMode) {
+      if (editorDoc === 'template') {
         persistState((prev) => ({
           ...prev,
           template: toggleCheckboxInMarkdown(prev.template || '', taskIndex),
@@ -229,6 +342,7 @@ export default function App() {
         }));
         return;
       }
+      if (editorDoc === 'birthdays') return;
       persistState((prev) => {
         const existing = prev.notes[activeDate] || { content: '', updatedAt: '' };
         const updated = toggleCheckboxInMarkdown(existing.content || '', taskIndex);
@@ -245,7 +359,28 @@ export default function App() {
         };
       });
     },
-    [activeDate, isTemplateMode, persistState]
+    [activeDate, editorDoc, persistState]
+  );
+
+  const handleToggleTaskForDate = useCallback(
+    (dateKey: string, taskIndex: number) => {
+      persistState((prev) => {
+        const existing = prev.notes[dateKey];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          notes: {
+            ...prev.notes,
+            [dateKey]: {
+              ...existing,
+              content: toggleCheckboxInMarkdown(existing.content || '', taskIndex),
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+    [persistState]
   );
 
   // Sauvegarde JSON (import)
@@ -269,6 +404,23 @@ export default function App() {
         return;
       }
 
+      // Restore custom background if embedded in backup JSON
+      let restoredBgMeta = parsed.backgroundMeta;
+      if (parsed.backgroundDataUrl && parsed.backgroundMeta) {
+        const blob = dataUrlToBlob(parsed.backgroundDataUrl);
+        if (blob) {
+          await saveBackgroundBlob(
+            blob,
+            parsed.backgroundMeta.filename,
+            parsed.backgroundMeta.mimeType,
+            parsed.backgroundMeta.updatedAt
+          );
+          applyBgObjectUrl(blob);
+        } else {
+          restoredBgMeta = undefined;
+        }
+      }
+
       const incomingEntries = Object.entries(parsed.notes);
       let appliedCount = 0;
 
@@ -284,6 +436,8 @@ export default function App() {
           parsed.template !== undefined ? parsed.template : stateRef.current.template;
         const nextTemplateName =
           parsed.templateName || stateRef.current.templateName || DEFAULT_TEMPLATE_NAME;
+        const nextBirthdays =
+          parsed.birthdays !== undefined ? parsed.birthdays : stateRef.current.birthdays;
 
         if (!nextNotes[nextActive]) {
           nextNotes[nextActive] = {
@@ -300,8 +454,13 @@ export default function App() {
           ...(parsed.templateUpdatedAt
             ? { templateUpdatedAt: parsed.templateUpdatedAt }
             : {}),
+          birthdays: nextBirthdays,
+          ...(parsed.birthdaysUpdatedAt
+            ? { birthdaysUpdatedAt: parsed.birthdaysUpdatedAt }
+            : {}),
+          ...(restoredBgMeta ? { backgroundMeta: restoredBgMeta } : {}),
         }));
-        setIsTemplateMode(false);
+        setEditorDoc('note');
         setActiveDate(nextActive);
         showToast(`Sauvegarde restaurée (${appliedCount} note(s))`);
         return;
@@ -346,12 +505,30 @@ export default function App() {
           }
         }
 
+        let nextBirthdays = prev.birthdays;
+        let nextBirthdaysUpdatedAt = prev.birthdaysUpdatedAt;
+        if (parsed.birthdays !== undefined && parsed.birthdays.trim().length > 0) {
+          const incBdMs = parsed.birthdaysUpdatedAt
+            ? new Date(parsed.birthdaysUpdatedAt).getTime()
+            : 0;
+          const locBdMs = prev.birthdaysUpdatedAt
+            ? new Date(prev.birthdaysUpdatedAt).getTime()
+            : 0;
+          if (!prev.birthdaysUpdatedAt || incBdMs > locBdMs) {
+            nextBirthdays = parsed.birthdays;
+            nextBirthdaysUpdatedAt = parsed.birthdaysUpdatedAt || new Date().toISOString();
+          }
+        }
+
         return {
           ...prev,
           notes: nextNotes,
           template: nextTemplate,
           templateName: nextTemplateName,
           ...(nextTemplateUpdatedAt ? { templateUpdatedAt: nextTemplateUpdatedAt } : {}),
+          birthdays: nextBirthdays,
+          ...(nextBirthdaysUpdatedAt ? { birthdaysUpdatedAt: nextBirthdaysUpdatedAt } : {}),
+          ...(restoredBgMeta ? { backgroundMeta: restoredBgMeta } : {}),
         };
       });
 
@@ -361,21 +538,26 @@ export default function App() {
           : 'Toutes les notes sont déjà à jour'
       );
     },
-    [activeDate, persistState, showToast]
+    [activeDate, applyBgObjectUrl, persistState, showToast]
   );
 
-  // Import / Export .md
+  // Import .md
   const handleImportMd = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     const updates: Record<string, NoteRecord> = {};
     const touched: string[] = [];
     let importedTemplate: { name: string; content: string } | null = null;
+    let importedBirthdays: string | null = null;
 
     for (const file of files) {
       const text = await file.text();
       if (isTemplateFilename(file.name, stateRef.current.templateName)) {
         importedTemplate = { name: file.name, content: text };
+        continue;
+      }
+      if (isBirthdaysFilename(file.name)) {
+        importedBirthdays = text;
         continue;
       }
       const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
@@ -399,19 +581,107 @@ export default function App() {
             templateUpdatedAt: new Date().toISOString(),
           }
         : {}),
+      ...(importedBirthdays !== null
+        ? {
+            birthdays: importedBirthdays,
+            birthdaysUpdatedAt: new Date().toISOString(),
+          }
+        : {}),
     }));
     e.target.value = '';
-    if (importedTemplate && touched.length === 0) {
+    if (importedBirthdays !== null && !importedTemplate && touched.length === 0) {
+      showToast('Anniversaires importés');
+    } else if (importedTemplate && touched.length === 0) {
       showToast(`Modèle « ${importedTemplate.name} » importé`);
-    } else if (importedTemplate) {
-      showToast(`${touched.length} note(s) + modèle importés`);
     } else {
       showToast(`${files.length} fichier(s) .md importé(s)`);
     }
   };
 
+  // Fond d'écran personnalisé
+  const handleImportBackground = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Veuillez choisir une image ou un GIF');
+        return;
+      }
+      const updatedAt = new Date().toISOString();
+      const saved = await saveBackgroundBlob(file, file.name, file.type, updatedAt);
+      if (!saved) {
+        showToast('Impossible d’enregistrer l’image');
+        return;
+      }
+      applyBgObjectUrl(file);
+      persistState((prev) => ({
+        ...prev,
+        backgroundMeta: {
+          filename: file.name,
+          mimeType: file.type,
+          opacity: prev.backgroundMeta?.opacity ?? 0.35,
+          blur: prev.backgroundMeta?.blur ?? 2,
+          updatedAt,
+        },
+      }));
+      showToast('Fond d’écran appliqué');
+    },
+    [applyBgObjectUrl, persistState, showToast]
+  );
+
+  const handleRemoveBackground = useCallback(async () => {
+    await deleteBackgroundBlob();
+    applyBgObjectUrl(null);
+    persistState((prev) => {
+      const next = { ...prev };
+      delete next.backgroundMeta;
+      return next;
+    });
+    showToast('Fond d’écran retiré');
+  }, [applyBgObjectUrl, persistState, showToast]);
+
+  const handleUpdateBackgroundStyle = useCallback(
+    (patch: { opacity?: number; blur?: number }) => {
+      persistState((prev) => {
+        if (!prev.backgroundMeta) return prev;
+        return {
+          ...prev,
+          backgroundMeta: {
+            ...prev.backgroundMeta,
+            ...(patch.opacity !== undefined ? { opacity: patch.opacity } : {}),
+            ...(patch.blur !== undefined ? { blur: patch.blur } : {}),
+          },
+        };
+      });
+    },
+    [persistState]
+  );
+
+  // Export complet (.zip)
   const handleExportAllZip = useCallback(async () => {
-    const { blob, count, exportedAt } = buildNotesZipBlob(stateRef.current);
+    let bgInput: ZipBackgroundInput | undefined;
+    const storedBg = await loadBackgroundBlob();
+    if (storedBg) {
+      const buf = await storedBg.blob.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let dataUrl: string | undefined;
+      if (storedBg.blob.size <= MAX_JSON_BG_BYTES) {
+        try {
+          dataUrl = await blobToDataUrl(storedBg.blob);
+        } catch {
+          dataUrl = undefined;
+        }
+      }
+      bgInput = {
+        filename: stateRef.current.backgroundMeta?.filename || storedBg.filename,
+        bytes,
+        dataUrl,
+        updatedAt: storedBg.updatedAt,
+      };
+    }
+
+    const { blob, count, exportedAt } = buildNotesZipBlob(stateRef.current, bgInput);
     persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
     const filename = `lunamd-export-${getTodayKey()}.zip`;
     const file = new File([blob], filename, { type: 'application/zip' });
@@ -435,7 +705,7 @@ export default function App() {
     showToast(`Export complet (.zip) — ${count} note(s)`);
   }, [persistState, showToast]);
 
-  // Template handlers
+  // Template & Birthdays handlers
   const handleEditTemplate = useCallback(() => {
     persistState((prev) => {
       if (prev.template && prev.template.trim()) return prev;
@@ -445,25 +715,48 @@ export default function App() {
         templateUpdatedAt: new Date().toISOString(),
       };
     });
-    setIsTemplateMode(true);
+    setEditorDoc('template');
     setSettingsOpen(false);
     setDrawerOpen(false);
   }, [persistState]);
 
+  const handleEditBirthdays = useCallback(() => {
+    persistState((prev) => {
+      if (prev.birthdays && prev.birthdays.trim()) return prev;
+      return {
+        ...prev,
+        birthdays: createDefaultBirthdaysTemplate(),
+        birthdaysUpdatedAt: new Date().toISOString(),
+      };
+    });
+    setEditorDoc('birthdays');
+    setIsEditing(true);
+    setSettingsOpen(false);
+    setDrawerOpen(false);
+    window.requestAnimationFrame(() => editorRef.current?.focus());
+  }, [persistState]);
+
   const handleApplyTemplate = useCallback(() => {
-    const content = defaultTemplate(activeDate, stateRef.current.template);
-    persistState((prev) => ({
-      ...prev,
-      notes: {
-        ...prev.notes,
-        [activeDate]: {
-          ...(prev.notes[activeDate] || { content: '', updatedAt: '' }),
-          content,
-          updatedAt: new Date().toISOString(),
+    persistState((prev) => {
+      const bMap = parseBirthdays(prev.birthdays);
+      const content = syncBirthdayBlockInMarkdown(
+        defaultTemplate(activeDate, prev.template),
+        activeDate,
+        bMap
+      );
+      return {
+        ...prev,
+        notes: {
+          ...prev.notes,
+          [activeDate]: {
+            ...(prev.notes[activeDate] || { content: '', updatedAt: '' }),
+            content,
+            updatedAt: new Date().toISOString(),
+          },
         },
-      },
-    }));
-    setIsTemplateMode(false);
+      };
+    });
+    setEditorDoc('note');
     setSettingsOpen(false);
     showToast(`Modèle appliqué à ${activeDate}`);
   }, [activeDate, persistState, showToast]);
@@ -485,9 +778,25 @@ export default function App() {
 
   // Reading view content parsing & DOM enhancement
   const activeTemplateName = state.templateName || DEFAULT_TEMPLATE_NAME;
-  const activeNoteContent = isTemplateMode
-    ? state.template || ''
-    : state.notes[activeDate]?.content || '';
+  const activeHeaderName =
+    editorDoc === 'template'
+      ? activeTemplateName
+      : editorDoc === 'birthdays'
+        ? DEFAULT_BIRTHDAYS_NAME
+        : `${activeDate}.md`;
+  const activeDisplayTitle =
+    editorDoc === 'template'
+      ? activeTemplateName
+      : editorDoc === 'birthdays'
+        ? DEFAULT_BIRTHDAYS_NAME
+        : activeDate;
+  const activeNoteContent =
+    editorDoc === 'template'
+      ? state.template || ''
+      : editorDoc === 'birthdays'
+        ? state.birthdays || ''
+        : state.notes[activeDate]?.content || '';
+
   const { props: yamlProps, body: markdownBody } = useMemo(
     () => parseFrontmatter(activeNoteContent),
     [activeNoteContent]
@@ -500,6 +809,9 @@ export default function App() {
     if (!container) return;
 
     container.innerHTML = renderedHtml;
+    if (editorDoc === 'note') {
+      enhanceBirthdayCallouts(container);
+    }
     highlightInlineTags(container);
 
     let taskIdx = 0;
@@ -535,44 +847,38 @@ export default function App() {
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
     });
-  }, [handleToggleTask, isEditing, renderedHtml]);
+  }, [editorDoc, handleToggleTask, isEditing, renderedHtml]);
 
-  // Sidebar grouped by year
   const todayKey = getTodayKey();
   const notesCount = useMemo(() => Object.keys(state.notes).length, [state.notes]);
-  const groupedNotes = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    const keys = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
-    const filtered = keys.filter((k) => {
-      if (!q) return true;
-      const readableDate = formatSidebarDate(k).toLowerCase();
-      return (
-        k.includes(q) ||
-        readableDate.includes(q) ||
-        (state.notes[k]?.content || '').toLowerCase().includes(q)
-      );
-    });
-
-    const grouped: Record<string, string[]> = {};
-    for (const key of filtered) {
-      const year = key.slice(0, 4);
-      if (!grouped[year]) grouped[year] = [];
-      grouped[year].push(key);
-    }
-    return Object.keys(grouped)
-      .sort((a, b) => b.localeCompare(a))
-      .map((year) => ({ year, keys: grouped[year] }));
-  }, [searchQuery, state.notes]);
-
   const propEntries = Object.entries(yamlProps);
+  const bgOpacity = state.backgroundMeta?.opacity ?? 0.35;
+  const bgBlur = state.backgroundMeta?.blur ?? 2;
 
   return (
     <div className="h-full w-full flex overflow-hidden relative text-slate-900 dark:text-slate-100">
-      {/* Gradients ambiants fluides */}
+      {/* Gradients ambiants fluides + fond d'écran personnalisé */}
       <div className="ambient-bg" aria-hidden="true">
-        <div className="ambient-orb orb-1" />
-        <div className="ambient-orb orb-2" />
-        <div className="ambient-orb orb-3" />
+        {backgroundUrl ? (
+          <>
+            <img
+              src={backgroundUrl}
+              alt=""
+              className="w-full h-full object-cover select-none scale-105"
+              style={{
+                opacity: bgOpacity,
+                filter: bgBlur > 0 ? `blur(${bgBlur}px)` : undefined,
+              }}
+            />
+            <div className="absolute inset-0 bg-[#F3F6FA]/30 dark:bg-[#0B0F17]/35" />
+          </>
+        ) : (
+          <>
+            <div className="ambient-orb orb-1" />
+            <div className="ambient-orb orb-2" />
+            <div className="ambient-orb orb-3" />
+          </>
+        )}
       </div>
 
       {/* Backdrop mobile */}
@@ -630,21 +936,9 @@ export default function App() {
           </button>
         </div>
 
-        {/* Sélecteur Liste / Calendrier */}
+        {/* Sélecteur Calendrier / Tâches */}
         <div className="px-3 pb-2.5">
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('list')}
-              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                sidebarTab === 'list'
-                  ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>Liste</span>
-            </button>
             <button
               type="button"
               onClick={() => setSidebarTab('calendar')}
@@ -657,78 +951,42 @@ export default function App() {
               <CalendarDays className="w-3.5 h-3.5" />
               <span>Calendrier</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setSidebarTab('tasks')}
+              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                sidebarTab === 'tasks'
+                  ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span>Tâches</span>
+            </button>
           </div>
         </div>
 
-        {sidebarTab === 'list' ? (
-          <>
-            {/* Recherche */}
-            <div className="px-3 pb-2.5">
-              <div className="relative flex items-center">
-                <Search className="w-3.5 h-3.5 absolute left-3 text-slate-500 dark:text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Chercher date, tag, texte..."
-                  className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-emerald-500/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-slate-500/80 dark:placeholder:text-slate-400/80"
-                />
-              </div>
-            </div>
-
-            {/* Liste des notes par année (sans extrait) */}
-            <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-3">
-              {groupedNotes.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                  Aucune note trouvée
-                </div>
-              ) : (
-                groupedNotes.map(({ year, keys }) => (
-                  <div key={year} className="space-y-1">
-                    <div className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-slate-500 dark:text-slate-400 tabular-nums">
-                      {year}
-                    </div>
-                    <div className="space-y-0.5">
-                      {keys.map((key) => {
-                        const isActive = !isTemplateMode && key === activeDate;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => {
-                              openDate(key);
-                              setDrawerOpen(false);
-                            }}
-                            className={`w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
-                              isActive
-                                ? 'glass-note-active font-semibold text-slate-900 dark:text-white'
-                                : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-slate-800 dark:text-slate-200'
-                            }`}
-                          >
-                            <span className="text-xs capitalize truncate">{formatSidebarDate(key)}</span>
-                            {key === todayKey && (
-                              <span className="luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0">
-                                Jour
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </>
-        ) : (
+        {sidebarTab === 'calendar' ? (
           <SidebarCalendar
             activeDate={activeDate}
-            isTemplateMode={isTemplateMode}
+            isNoteDoc={editorDoc === 'note'}
             notes={state.notes}
+            birthdaysMap={birthdaysMap}
             onSelectDate={(key) => {
               openDate(key);
               setDrawerOpen(false);
             }}
+          />
+        ) : (
+          <SidebarTasks
+            notes={state.notes}
+            activeDate={activeDate}
+            isNoteDoc={editorDoc === 'note'}
+            onSelectDate={(key) => {
+              openDate(key);
+              setDrawerOpen(false);
+            }}
+            onToggleTask={handleToggleTaskForDate}
           />
         )}
 
@@ -757,7 +1015,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="Ouvrir la liste des notes"
+              aria-label="Ouvrir la barre latérale"
               className="md:hidden w-10 h-10 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition flex-shrink-0"
             >
               <Menu className="w-5 h-5" />
@@ -777,7 +1035,7 @@ export default function App() {
               className="px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition min-w-0"
             >
               <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                {isTemplateMode ? activeTemplateName : `${activeDate}.md`}
+                {activeHeaderName}
               </span>
             </button>
             <button
@@ -810,8 +1068,9 @@ export default function App() {
             <div className="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8 safe-scroll-pb">
               <div className="max-w-2xl mx-auto pb-8">
                 <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">
-                  {isTemplateMode ? activeTemplateName : activeDate}
+                  {activeDisplayTitle}
                 </h1>
+
                 {propEntries.length > 0 && (
                   <div className="luna-properties">
                     {propEntries.map(([key, value]) => {
@@ -860,9 +1119,11 @@ export default function App() {
               value={activeNoteContent}
               onChange={(e) => handleEditorChange(e.target.value)}
               placeholder={
-                isTemplateMode
+                editorDoc === 'template'
                   ? `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n`
-                  : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
+                  : editorDoc === 'birthdays'
+                    ? `Janvier:\n01: \n02: Marie, Paul\n`
+                    : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
               }
               className="w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400/50 overflow-y-auto"
             />
@@ -932,16 +1193,23 @@ export default function App() {
         open={settingsOpen}
         darkMode={state.darkMode}
         notesCount={notesCount}
+        birthdaysCount={birthdaysCount}
         lastBackupAt={state.lastBackupAt}
         templateName={activeTemplateName}
         hasCustomTemplate={Boolean(state.template && state.template.trim())}
         activeDate={activeDate}
+        backgroundMeta={state.backgroundMeta}
+        backgroundUrl={backgroundUrl}
         onClose={() => setSettingsOpen(false)}
         onToggleTheme={() => persistState((prev) => ({ ...prev, darkMode: !prev.darkMode }))}
         onImportJson={(e, mode) => void handleImportJson(e, mode)}
         onEditTemplate={handleEditTemplate}
         onApplyTemplate={handleApplyTemplate}
         onRenameTemplate={handleRenameTemplate}
+        onEditBirthdays={handleEditBirthdays}
+        onImportBackground={(e) => void handleImportBackground(e)}
+        onRemoveBackground={() => void handleRemoveBackground()}
+        onUpdateBackgroundStyle={handleUpdateBackgroundStyle}
         onImportMd={handleImportMd}
         onExportAllZip={() => void handleExportAllZip()}
       />

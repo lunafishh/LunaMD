@@ -5,27 +5,44 @@ export interface NoteRecord {
   updatedAt: string;
 }
 
+export interface BackgroundMeta {
+  filename: string;
+  mimeType: string;
+  opacity: number;
+  blur: number;
+  updatedAt: string;
+}
+
 export interface LunaState {
   notes: Record<string, NoteRecord>;
   darkMode: boolean;
   templateName: string;
   template: string;
   templateUpdatedAt?: string;
+  birthdays: string;
+  birthdaysUpdatedAt?: string;
+  backgroundMeta?: BackgroundMeta;
   lastBackupAt?: string;
 }
 
 export interface LunaBackupPayload {
   app: 'LunaMD';
-  version: 1;
+  version: 2;
   exportedAt: string;
   templateName: string;
   template: string;
   templateUpdatedAt?: string;
+  birthdays?: string;
+  birthdaysUpdatedAt?: string;
+  backgroundMeta?: BackgroundMeta;
+  backgroundDataUrl?: string;
   notes: Record<string, NoteRecord>;
 }
 
 export const STORAGE_KEY = 'lunamd_v1_data';
 export const DEFAULT_TEMPLATE_NAME = '0. Modèle.md';
+export const DEFAULT_BIRTHDAYS_NAME = 'Anniversaires.md';
+export const MAX_JSON_BG_BYTES = 10 * 1024 * 1024; // 10 MB cap for JSON-embedded background dataUrl
 
 export function formatDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -94,6 +111,251 @@ export function isTemplateFilename(filename: string, templateName = DEFAULT_TEMP
   return /^0\.\s*mod[eè]le\.md$/i.test(filename.normalize('NFC').trim());
 }
 
+export function isBirthdaysFilename(filename: string): boolean {
+  const norm = normalizeFilename(filename);
+  if (!norm) return false;
+  return /^(?:anniversaires?|birthdays?)\.md$/i.test(norm);
+}
+
+const MONTHS_FR: Array<{ name: string; num: string; days: number }> = [
+  { name: 'Janvier', num: '01', days: 31 },
+  { name: 'Février', num: '02', days: 29 },
+  { name: 'Mars', num: '03', days: 31 },
+  { name: 'Avril', num: '04', days: 30 },
+  { name: 'Mai', num: '05', days: 31 },
+  { name: 'Juin', num: '06', days: 30 },
+  { name: 'Juillet', num: '07', days: 31 },
+  { name: 'Août', num: '08', days: 31 },
+  { name: 'Septembre', num: '09', days: 30 },
+  { name: 'Octobre', num: '10', days: 31 },
+  { name: 'Novembre', num: '11', days: 30 },
+  { name: 'Décembre', num: '12', days: 31 },
+];
+
+function stripAccents(str: string): string {
+  return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+const MONTH_NAME_TO_NUM: Record<string, string> = Object.fromEntries(
+  MONTHS_FR.map((m) => [stripAccents(m.name).toLowerCase(), m.num])
+);
+
+export function createDefaultBirthdaysTemplate(): string {
+  return MONTHS_FR.map((m) => {
+    const lines = [`${m.name}:`];
+    for (let d = 1; d <= m.days; d++) {
+      lines.push(`${String(d).padStart(2, '0')}: `);
+    }
+    return lines.join('\n');
+  }).join('\n\n');
+}
+
+export function parseBirthdays(text: string): Record<string, string[]> {
+  const map: Record<string, string[]> = {};
+  if (!text || typeof text !== 'string') return map;
+
+  let currentMonth: string | null = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+
+    // Month heading e.g. "Janvier:" or "Février"
+    const monthCandidate = stripAccents(line.replace(/:$/, '').trim()).toLowerCase();
+    if (MONTH_NAME_TO_NUM[monthCandidate]) {
+      currentMonth = MONTH_NAME_TO_NUM[monthCandidate];
+      continue;
+    }
+
+    if (!currentMonth) continue;
+
+    // Day line e.g. "02: Marie, Paul"
+    const dayMatch = line.match(/^(\d{1,2})\s*[:\-]\s*(.+)$/);
+    if (!dayMatch) continue;
+    const dayNum = Number(dayMatch[1]);
+    if (dayNum < 1 || dayNum > 31) continue;
+    const names = dayMatch[2]
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s !== '(entrer un prénom)');
+    if (names.length === 0) continue;
+
+    const mmdd = `${currentMonth}-${String(dayNum).padStart(2, '0')}`;
+    map[mmdd] = map[mmdd] ? [...map[mmdd], ...names] : names;
+  }
+
+  return map;
+}
+
+export function getBirthdaysForDate(
+  dateKey: string,
+  birthdaysMap: Record<string, string[]>
+): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return [];
+  const mmdd = dateKey.slice(5);
+  return birthdaysMap[mmdd] || [];
+}
+
+export function countBirthdays(birthdaysMap: Record<string, string[]>): number {
+  let total = 0;
+  for (const names of Object.values(birthdaysMap)) {
+    total += names.length;
+  }
+  return total;
+}
+
+const BIRTHDAY_MD_BLOCK_REGEX =
+  /^>[ \t]*(?:🎂[ \t]*\*\*Anniversaires?(?:[ \t]+du[ \t]+jour)?[ \t]*:\*\*.*|\[!(?:birthday|anniversaire)\][ \t]*.*)\r?\n?/gim;
+
+export function formatBirthdayMarkdownLine(names: string[]): string {
+  const label = names.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour';
+  return `> 🎂 **${label} :** ${names.join(', ')}`;
+}
+
+export function syncBirthdayBlockInMarkdown(
+  content: string,
+  dateKey: string,
+  birthdaysMap: Record<string, string[]>
+): string {
+  if (typeof content !== 'string') content = '';
+  const names = getBirthdaysForDate(dateKey, birthdaysMap);
+  const fmMatch = content.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  const frontmatter = fmMatch ? fmMatch[0] : '';
+  const body = fmMatch ? content.slice(frontmatter.length) : content;
+
+  const cleanedBody = body
+    .replace(BIRTHDAY_MD_BLOCK_REGEX, '')
+    .replace(/^\r?\n+/, '');
+
+  if (names.length === 0) {
+    if (!frontmatter) return cleanedBody;
+    return cleanedBody ? `${frontmatter}\n${cleanedBody}` : frontmatter;
+  }
+
+  const line = formatBirthdayMarkdownLine(names);
+  if (!frontmatter) {
+    return cleanedBody ? `${line}\n\n${cleanedBody}` : `${line}\n`;
+  }
+  const fmClean = frontmatter.endsWith('\n') ? frontmatter : `${frontmatter}\n`;
+  return cleanedBody ? `${fmClean}\n${line}\n\n${cleanedBody}` : `${fmClean}\n${line}\n`;
+}
+
+export function enhanceBirthdayCallouts(rootEl: HTMLElement): void {
+  const cakeSvg =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-800 dark:text-amber-200"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/></svg>';
+
+  rootEl.querySelectorAll('blockquote').forEach((bq) => {
+    const rawText = (bq.textContent || '').trim();
+    let namesText = '';
+
+    const emojiMatch = rawText.match(/^🎂\s*Anniversaires?(?:\s+du\s+jour)?\s*:\s*(.+)$/i);
+    const calloutMatch = rawText.match(/^\[!(?:birthday|anniversaire)\]\s*(?:🎂\s*)?(?:Anniversaires?(?:\s+du\s+jour)?\s*:\s*)?(.+)$/i);
+
+    if (emojiMatch) namesText = emojiMatch[1].trim();
+    else if (calloutMatch) namesText = calloutMatch[1].trim();
+    if (!namesText) return;
+
+    const isPlural = namesText.includes(',');
+    const card = document.createElement('div');
+    card.className =
+      'my-4 px-4 py-3 rounded-2xl bg-amber-300/35 dark:bg-amber-400/20 border border-amber-400/65 dark:border-amber-300/45 backdrop-blur-md flex items-center gap-3 text-amber-950 dark:text-amber-100 shadow-sm';
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className =
+      'w-8 h-8 rounded-xl bg-amber-400/50 dark:bg-amber-400/30 flex items-center justify-center flex-shrink-0';
+    iconWrap.innerHTML = cakeSvg;
+
+    const textWrap = document.createElement('div');
+    textWrap.className = 'min-w-0';
+
+    const labelEl = document.createElement('p');
+    labelEl.className = 'text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300';
+    labelEl.textContent = isPlural ? 'Anniversaires du jour' : 'Anniversaire du jour';
+
+    const namesEl = document.createElement('p');
+    namesEl.className = 'text-sm font-semibold truncate';
+    namesEl.textContent = namesText;
+
+    textWrap.appendChild(labelEl);
+    textWrap.appendChild(namesEl);
+    card.appendChild(iconWrap);
+    card.appendChild(textWrap);
+    bq.replaceWith(card);
+  });
+}
+
+const WEEKDAY_TAG_TO_JS_DAY: Record<string, number[]> = {
+  dimanche: [0],
+  lundi: [1],
+  mardi: [2],
+  mercredi: [3],
+  jeudi: [4],
+  vendredi: [5],
+  samedi: [6],
+  semaine: [1, 2, 3, 4, 5],
+  weekend: [0, 6],
+  'week-end': [0, 6],
+};
+
+const WEEKDAY_TAG_REGEX =
+  /(^|[\s(])#(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|semaine|week-?end)(?=$|[\s).,;:!?])/gi;
+
+export function filterTemplateByWeekday(template: string, dateKey: string): string {
+  if (!template || typeof template !== 'string') return template;
+  const jsDay = parseDateKey(dateKey).getDay();
+
+  const lines = template.split(/\r?\n/);
+  const kept: string[] = [];
+
+  for (const line of lines) {
+    const matchedDays: number[] = [];
+    let match: RegExpExecArray | null;
+    WEEKDAY_TAG_REGEX.lastIndex = 0;
+    while ((match = WEEKDAY_TAG_REGEX.exec(line)) !== null) {
+      const tag = match[2].toLowerCase();
+      const days = WEEKDAY_TAG_TO_JS_DAY[tag];
+      if (days) matchedDays.push(...days);
+    }
+
+    if (matchedDays.length === 0) {
+      kept.push(line);
+      continue;
+    }
+
+    if (matchedDays.includes(jsDay)) {
+      const cleaned = line
+        .replace(WEEKDAY_TAG_REGEX, '$1')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trimEnd();
+      kept.push(cleaned);
+    }
+  }
+
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+export interface MarkdownTask {
+  index: number;
+  text: string;
+  checked: boolean;
+}
+
+export function extractTasksFromMarkdown(content: string): MarkdownTask[] {
+  if (!content || typeof content !== 'string') return [];
+  const tasks: MarkdownTask[] = [];
+  const regex = /^\s*[-*]\s+\[([ xX])\]\s*(.*)$/gm;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = regex.exec(content)) !== null) {
+    const text = match[2].trim();
+    const checked = match[1].toLowerCase() === 'x';
+    if (text.length > 0) {
+      tasks.push({ index: idx, text, checked });
+    }
+    idx++;
+  }
+  return tasks;
+}
+
 export function applyTemplateVariables(template: string, dateKey: string): string {
   const d = parseDateKey(dateKey);
   const yearFull = String(d.getFullYear());
@@ -143,7 +405,8 @@ export function applyTemplateVariables(template: string, dateKey: string): strin
 
 export function defaultTemplate(dateKey: string, customTemplate?: string): string {
   if (typeof customTemplate === 'string' && customTemplate.trim().length > 0) {
-    return applyTemplateVariables(customTemplate, dateKey);
+    const filtered = filterTemplateByWeekday(customTemplate, dateKey);
+    return applyTemplateVariables(filtered, dateKey);
   }
   return `---\ndate: ${dateKey}\ntags:\n  - daily\n---\n\n# ${formatFrenchLongDate(dateKey)}\n\n## Mes tâches\n\n- [ ] \n`;
 }
@@ -167,17 +430,45 @@ function sanitizeNotesMap(rawNotes: unknown): Record<string, NoteRecord> {
   return cleanNotes;
 }
 
-export function buildBackupJson(state: LunaState): string {
+export function buildBackupJson(
+  state: LunaState,
+  backgroundDataUrl?: string
+): string {
   const payload: LunaBackupPayload = {
     app: 'LunaMD',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     templateName: state.templateName || DEFAULT_TEMPLATE_NAME,
     template: state.template || '',
     ...(state.templateUpdatedAt ? { templateUpdatedAt: state.templateUpdatedAt } : {}),
+    birthdays: state.birthdays || createDefaultBirthdaysTemplate(),
+    ...(state.birthdaysUpdatedAt ? { birthdaysUpdatedAt: state.birthdaysUpdatedAt } : {}),
+    ...(state.backgroundMeta ? { backgroundMeta: state.backgroundMeta } : {}),
+    ...(backgroundDataUrl ? { backgroundDataUrl } : {}),
     notes: sanitizeNotesMap(state.notes),
   };
   return JSON.stringify(payload, null, 2);
+}
+
+function sanitizeBackgroundMeta(raw: unknown): BackgroundMeta | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Partial<BackgroundMeta>;
+  if (typeof obj.filename !== 'string' || !obj.filename.trim()) return undefined;
+  const opacity =
+    typeof obj.opacity === 'number' && !Number.isNaN(obj.opacity)
+      ? Math.min(1, Math.max(0.05, obj.opacity))
+      : 0.35;
+  const blur =
+    typeof obj.blur === 'number' && !Number.isNaN(obj.blur)
+      ? Math.min(24, Math.max(0, obj.blur))
+      : 2;
+  return {
+    filename: obj.filename.trim(),
+    mimeType: typeof obj.mimeType === 'string' && obj.mimeType.trim() ? obj.mimeType : 'image/png',
+    opacity,
+    blur,
+    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : new Date().toISOString(),
+  };
 }
 
 export function parseBackupJson(rawText: string): {
@@ -185,6 +476,10 @@ export function parseBackupJson(rawText: string): {
   templateName?: string;
   template?: string;
   templateUpdatedAt?: string;
+  birthdays?: string;
+  birthdaysUpdatedAt?: string;
+  backgroundMeta?: BackgroundMeta;
+  backgroundDataUrl?: string;
 } | null {
   try {
     const parsed = JSON.parse(rawText) as unknown;
@@ -196,6 +491,7 @@ export function parseBackupJson(rawText: string): {
       return null;
     }
     const notes = sanitizeNotesMap(obj.notes);
+    const backgroundMeta = sanitizeBackgroundMeta(obj.backgroundMeta);
     return {
       notes,
       ...(typeof obj.templateName === 'string' && obj.templateName.trim()
@@ -204,6 +500,14 @@ export function parseBackupJson(rawText: string): {
       ...(typeof obj.template === 'string' ? { template: obj.template } : {}),
       ...(typeof obj.templateUpdatedAt === 'string'
         ? { templateUpdatedAt: obj.templateUpdatedAt }
+        : {}),
+      ...(typeof obj.birthdays === 'string' ? { birthdays: obj.birthdays } : {}),
+      ...(typeof obj.birthdaysUpdatedAt === 'string'
+        ? { birthdaysUpdatedAt: obj.birthdaysUpdatedAt }
+        : {}),
+      ...(backgroundMeta ? { backgroundMeta } : {}),
+      ...(typeof obj.backgroundDataUrl === 'string' && obj.backgroundDataUrl.startsWith('data:')
+        ? { backgroundDataUrl: obj.backgroundDataUrl }
         : {}),
     };
   } catch {
@@ -242,7 +546,7 @@ function toDosDateTime(isoString?: string): { dosTime: number; dosDate: number }
 
 export interface ZipEntryInput {
   name: string;
-  content: string;
+  content: string | Uint8Array;
   updatedAt?: string;
 }
 
@@ -255,7 +559,8 @@ export function createZipBlob(entries: ZipEntryInput[]): Blob {
   for (const entry of entries) {
     const safeName = entry.name.replace(/^\/+/, '');
     const nameBytes = encoder.encode(safeName);
-    const dataBytes = encoder.encode(entry.content);
+    const dataBytes =
+      typeof entry.content === 'string' ? encoder.encode(entry.content) : entry.content;
     const checksum = crc32(dataBytes);
     const { dosTime, dosDate } = toDosDateTime(entry.updatedAt);
 
@@ -319,7 +624,17 @@ export function createZipBlob(entries: ZipEntryInput[]): Blob {
   });
 }
 
-export function buildNotesZipBlob(state: LunaState): {
+export interface ZipBackgroundInput {
+  filename: string;
+  bytes: Uint8Array;
+  dataUrl?: string;
+  updatedAt?: string;
+}
+
+export function buildNotesZipBlob(
+  state: LunaState,
+  background?: ZipBackgroundInput
+): {
   blob: Blob;
   count: number;
   exportedAt: string;
@@ -331,7 +646,7 @@ export function buildNotesZipBlob(state: LunaState): {
   // 1. Sauvegarde JSON complète
   entries.push({
     name: `sauvegarde/lunamd-backup-${todayKey}.json`,
-    content: buildBackupJson(state),
+    content: buildBackupJson(state, background?.dataUrl),
     updatedAt: exportedAt,
   });
 
@@ -347,15 +662,36 @@ export function buildNotesZipBlob(state: LunaState): {
     updatedAt: state.templateUpdatedAt || exportedAt,
   });
 
-  // 3. Toutes les notes .md rangées par année
+  // 3. Anniversaires (.md)
+  entries.push({
+    name: `anniversaires/${DEFAULT_BIRTHDAYS_NAME}`,
+    content: state.birthdays || createDefaultBirthdaysTemplate(),
+    updatedAt: state.birthdaysUpdatedAt || exportedAt,
+  });
+
+  // 4. Fond d'écran personnalisé (image / GIF binaire)
+  if (background && background.bytes.length > 0) {
+    const safeBgName = background.filename.replace(/^[\\/]+/, '').replace(/[\\/]+/g, '_') || 'background';
+    entries.push({
+      name: `fond-ecran/${safeBgName}`,
+      content: background.bytes,
+      updatedAt: background.updatedAt || exportedAt,
+    });
+  }
+
+  // 5. Toutes les notes .md rangées par année (avec encadré anniversaire synchronisé)
+  const birthdaysMap = parseBirthdays(state.birthdays || '');
   const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
   for (const key of sortedKeys) {
     const note = state.notes[key];
     const yearMatch = key.match(/^(\d{4})-\d{2}-\d{2}$/);
     const folder = yearMatch ? `notes/${yearMatch[1]}` : 'notes/autres';
+    const noteContent = yearMatch
+      ? syncBirthdayBlockInMarkdown(note?.content || '', key, birthdaysMap)
+      : note?.content || '';
     entries.push({
       name: `${folder}/${key}.md`,
-      content: note?.content || '',
+      content: noteContent,
       updatedAt: note?.updatedAt,
     });
   }
@@ -374,6 +710,7 @@ export function loadLunaState(): LunaState {
     darkMode: prefersDark,
     templateName: DEFAULT_TEMPLATE_NAME,
     template: '',
+    birthdays: createDefaultBirthdaysTemplate(),
   };
 
   try {
@@ -384,6 +721,7 @@ export function loadLunaState(): LunaState {
       return fallback;
     }
     const obj = parsed as Partial<LunaState>;
+    const backgroundMeta = sanitizeBackgroundMeta(obj.backgroundMeta);
     return {
       notes: sanitizeNotesMap(obj.notes),
       darkMode: typeof obj.darkMode === 'boolean' ? obj.darkMode : prefersDark,
@@ -395,6 +733,14 @@ export function loadLunaState(): LunaState {
       ...(typeof obj.templateUpdatedAt === 'string'
         ? { templateUpdatedAt: obj.templateUpdatedAt }
         : {}),
+      birthdays:
+        typeof obj.birthdays === 'string' && obj.birthdays.trim()
+          ? obj.birthdays
+          : createDefaultBirthdaysTemplate(),
+      ...(typeof obj.birthdaysUpdatedAt === 'string'
+        ? { birthdaysUpdatedAt: obj.birthdaysUpdatedAt }
+        : {}),
+      ...(backgroundMeta ? { backgroundMeta } : {}),
       ...(typeof obj.lastBackupAt === 'string' ? { lastBackupAt: obj.lastBackupAt } : {}),
     };
   } catch {

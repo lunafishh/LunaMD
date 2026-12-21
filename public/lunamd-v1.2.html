@@ -489,11 +489,15 @@
 </head>
 <body class="text-zen-text dark:text-zen-darkText flex transition-colors duration-200 relative">
 
-    <!-- ARRIÈRE-PLAN GRADIENTS AMBIANTS FLUIDES -->
+    <!-- ARRIÈRE-PLAN GRADIENTS AMBIANTS FLUIDES / FOND D'ÉCRAN PERSONNALISÉ -->
     <div class="ambient-bg" aria-hidden="true">
-        <div class="ambient-orb orb-1"></div>
-        <div class="ambient-orb orb-2"></div>
-        <div class="ambient-orb orb-3"></div>
+        <img id="custom-bg-img" alt="" class="hidden w-full h-full object-cover select-none scale-105">
+        <div id="custom-bg-veil" class="hidden absolute inset-0 bg-[#F3F6FA]/30 dark:bg-[#0B0F17]/35"></div>
+        <div id="ambient-orbs">
+            <div class="ambient-orb orb-1"></div>
+            <div class="ambient-orb orb-2"></div>
+            <div class="ambient-orb orb-3"></div>
+        </div>
     </div>
 
     <!-- BACKDROP MOBILE -->
@@ -522,34 +526,22 @@
             </button>
         </div>
 
-        <!-- Sélecteur Liste / Calendrier -->
+        <!-- Sélecteur Calendrier / Tâches -->
         <div class="px-3 pb-2.5">
             <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
-                <button type="button" id="sidebar-tab-list" onclick="setSidebarTab('list')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200">
-                    <i class="ph-bold ph-list text-xs"></i>
-                    <span>Liste</span>
-                </button>
                 <button type="button" id="sidebar-tab-calendar" onclick="setSidebarTab('calendar')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm">
                     <i class="ph-bold ph-calendar text-xs"></i>
                     <span>Calendrier</span>
                 </button>
+                <button type="button" id="sidebar-tab-tasks" onclick="setSidebarTab('tasks')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200">
+                    <i class="ph-bold ph-check-square text-xs"></i>
+                    <span>Tâches</span>
+                </button>
             </div>
         </div>
 
-        <!-- Vue Liste -->
-        <div id="sidebar-list-view" class="hidden flex-1 flex flex-col min-h-0">
-            <!-- Recherche -->
-            <div class="px-3 pb-2.5">
-                <div class="relative flex items-center">
-                    <i class="ph ph-magnifying-glass absolute left-3 text-zen-muted dark:text-zen-darkMuted text-sm"></i>
-                    <input type="text" id="search-input" oninput="renderNotesList()" placeholder="Chercher date, tag, texte..."
-                        class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-black/[0.045] dark:bg-white/[0.07] border border-transparent focus:border-zen-accent/45 focus:bg-white/80 dark:focus:bg-white/[0.11] outline-none transition placeholder:text-zen-muted/80 dark:placeholder:text-zen-darkMuted/80">
-                </div>
-            </div>
-
-            <!-- Liste des notes catégorisée par année -->
-            <div id="notes-list" class="flex-1 overflow-y-auto px-2.5 py-1 space-y-3"></div>
-        </div>
+        <!-- Vue Tâches -->
+        <div id="sidebar-tasks-view" class="hidden flex-1 overflow-y-auto px-3 py-1 space-y-2.5"></div>
 
         <!-- Vue Calendrier -->
         <div id="sidebar-calendar-view" class="flex-1 flex flex-col min-h-0">
@@ -650,20 +642,21 @@
         </footer>
     </main>
 
-    <!-- MODALE PARAMÈTRES (GLASSMORPHIQUE) -->
-    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <div onclick="closeSettingsModal()" class="absolute inset-0 bg-black/45 backdrop-blur-sm"></div>
-        <div class="glass-modal relative w-full max-w-lg max-h-[88dvh] flex flex-col rounded-2xl overflow-hidden">
-            <!-- En-tête modale -->
-            <div class="px-5 py-4 border-b border-black/[0.07] dark:border-white/[0.09] flex items-center justify-between gap-3">
-                <h2 id="settings-title" class="font-display font-bold text-base tracking-tight">Paramètres</h2>
-                <button onclick="closeSettingsModal()" aria-label="Fermer les paramètres" class="w-9 h-9 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
-                    <i class="ph-bold ph-x text-base"></i>
+    <!-- MODALE PARAMÈTRES (PLEIN ÉCRAN) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex flex-col bg-[#F3F6FA]/[0.97] dark:bg-[#0B0F17]/[0.97] backdrop-blur-xl text-zen-text dark:text-zen-darkText" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <!-- En-tête plein écran -->
+        <div class="glass-header safe-header-pad flex items-center justify-between gap-3">
+            <div class="w-full max-w-2xl mx-auto flex items-center justify-between gap-3">
+                <h2 id="settings-title" class="font-display font-bold text-lg tracking-tight">Paramètres</h2>
+                <button onclick="closeSettingsModal()" aria-label="Fermer les paramètres" class="w-10 h-10 flex items-center justify-center rounded-xl text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
+                    <i class="ph-bold ph-x text-lg"></i>
                 </button>
             </div>
+        </div>
 
-            <!-- Corps scrollable -->
-            <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <!-- Corps scrollable plein écran -->
+        <div class="flex-1 overflow-y-auto px-5 sm:px-8 py-6 safe-scroll-pb">
+            <div class="w-full max-w-2xl mx-auto space-y-6 pb-8">
                 <!-- Apparence rapide -->
                 <div class="flex items-center justify-between gap-3 pb-4 border-b border-black/[0.07] dark:border-white/[0.09]">
                     <div>
@@ -686,7 +679,7 @@
                     </div>
 
                     <div class="px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs leading-relaxed text-zen-muted dark:text-zen-darkMuted">
-                        <p id="backup-last-export">Tout exporter crée un .zip avec le JSON, le modèle et vos notes .md rangées par année.</p>
+                        <p id="backup-last-export">Tout exporter crée un .zip avec le JSON, le modèle, les anniversaires, le fond et vos notes .md classées par année.</p>
                     </div>
 
                     <button type="button" onclick="exportAllNotesZip()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-zen-accent text-slate-950 shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap">
@@ -721,6 +714,67 @@
                     </div>
                 </section>
 
+                <!-- Section Fond d'écran -->
+                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                            <i class="ph-bold ph-image text-zen-accent text-base"></i>
+                            <span>Fond d’écran</span>
+                        </h3>
+                        <span id="bg-filename-label" class="hidden text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted truncate max-w-[140px]"></span>
+                    </div>
+
+                    <div id="bg-preview-box" class="hidden space-y-3 p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.09]">
+                        <div class="relative h-20 w-full rounded-lg overflow-hidden border border-black/[0.08] dark:border-white/[0.10]">
+                            <img id="bg-preview-img" alt="Aperçu du fond d’écran" class="w-full h-full object-cover">
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-3 text-[11px] text-zen-muted dark:text-zen-darkMuted">
+                                <span>Opacité</span>
+                                <span id="bg-opacity-value" class="font-mono tabular-nums">35%</span>
+                            </div>
+                            <input type="range" id="bg-opacity-slider" min="10" max="100" step="5" value="35" oninput="handleUpdateBackgroundStyle()" class="w-full accent-emerald-500 cursor-pointer">
+                            <div class="flex items-center justify-between gap-3 text-[11px] text-zen-muted dark:text-zen-darkMuted">
+                                <span>Flou</span>
+                                <span id="bg-blur-value" class="font-mono tabular-nums">2px</span>
+                            </div>
+                            <input type="range" id="bg-blur-slider" min="0" max="16" step="1" value="2" oninput="handleUpdateBackgroundStyle()" class="w-full accent-emerald-500 cursor-pointer">
+                        </div>
+                    </div>
+
+                    <div id="bg-actions-row">
+                        <label class="glass-chip-btn w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap">
+                            <i class="ph-bold ph-upload-simple text-zen-accent text-sm"></i>
+                            <span id="bg-import-label">Importer image / GIF</span>
+                            <input type="file" id="import-bg-input" accept="image/*" onchange="handleImportBackground(event)" class="hidden">
+                        </label>
+                        <button type="button" id="btn-remove-bg" onclick="handleRemoveBackground()" class="hidden glass-chip-btn items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 active:scale-[0.98] transition whitespace-nowrap">
+                            <i class="ph-bold ph-trash text-sm"></i>
+                            <span>Retirer</span>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Section Anniversaires -->
+                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                            <i class="ph-fill ph-cake text-amber-500 text-base"></i>
+                            <span>Anniversaires</span>
+                        </h3>
+                        <span id="birthdays-count-label" class="text-[11px] font-medium text-zen-muted dark:text-zen-darkMuted whitespace-nowrap tabular-nums">Aucun enregistré</span>
+                    </div>
+
+                    <div class="px-3 py-2.5 rounded-xl bg-amber-400/12 dark:bg-amber-400/10 border border-amber-400/35 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                        Format : <code class="font-mono">Janvier:</code> puis <code class="font-mono">02: Marie, Paul</code>. Affiché en doré dans le calendrier et en haut de la note du jour.
+                    </div>
+
+                    <button type="button" onclick="openBirthdaysEditor()" class="w-full glass-chip-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-amber-400/15 active:scale-[0.98] transition whitespace-nowrap">
+                        <i class="ph-bold ph-pencil-simple text-amber-500"></i>
+                        <span>Ouvrir les anniversaires</span>
+                    </button>
+                </section>
+
                 <!-- Section Modèle -->
                 <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09] space-y-3">
                     <div class="flex items-center justify-between gap-2">
@@ -746,7 +800,7 @@
                             <button type="submit" class="glass-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold flex-shrink-0">OK</button>
                         </form>
                         <p class="text-[11px] text-zen-muted dark:text-zen-darkMuted leading-relaxed">
-                            Variables gérées : <code class="font-mono">{{date}}</code>, <code class="font-mono">{{date:dddd DD MMMM YYYY}}</code>, <code class="font-mono">{{date_fr}}</code>.
+                            Variables : <code class="font-mono">{{date}}</code>, <code class="font-mono">{{date_fr}}</code>. Jours récurrents : <code class="font-mono">#lundi</code>…<code class="font-mono">#dimanche</code>, <code class="font-mono">#semaine</code>, <code class="font-mono">#weekend</code>.
                         </p>
                     </div>
 
@@ -761,6 +815,38 @@
                         </button>
                     </div>
                 </section>
+
+                <!-- Guide & astuces (tuto) -->
+                <section class="pt-4 border-t border-black/[0.07] dark:border-white/[0.09]">
+                    <button type="button" id="btn-toggle-guide" onclick="toggleGuideSection()" aria-expanded="false" class="w-full flex items-center justify-between gap-2 py-1 text-left">
+                        <span class="font-display font-bold text-sm tracking-tight flex items-center gap-2">
+                            <i class="ph-bold ph-book-open text-zen-accent text-base"></i>
+                            <span>Guide & astuces</span>
+                        </span>
+                        <i id="guide-chevron" class="ph-bold ph-caret-down text-sm text-zen-muted dark:text-zen-darkMuted transition-transform"></i>
+                    </button>
+
+                    <div id="guide-content" class="hidden mt-3 space-y-2.5 text-[11px] leading-relaxed text-zen-muted dark:text-zen-darkMuted">
+                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
+                            <p class="font-semibold text-zen-text dark:text-white">Modèle intelligent & tâches récurrentes</p>
+                            <p>Ajoutez <code class="font-mono">#lundi</code> à <code class="font-mono">#dimanche</code>, <code class="font-mono">#semaine</code> ou <code class="font-mono">#weekend</code> à une ligne du modèle : elle ne s’affichera que les jours correspondants (et le tag est retiré automatiquement). Plusieurs jours possibles : <code class="font-mono">- [ ] Sport #lundi #jeudi</code>.</p>
+                            <p class="opacity-80">Variables utiles : <code class="font-mono">{{date}}</code>, <code class="font-mono">{{date_fr}}</code>, <code class="font-mono">{{date:dddd DD MMMM YYYY}}</code>.</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
+                            <p class="font-semibold text-zen-text dark:text-white">Anniversaires</p>
+                            <p>Ouvrez <code class="font-mono">Anniversaires.md</code> et inscrivez les prénoms sous chaque mois (<code class="font-mono">02: Marie, Paul</code>). Ils apparaissent en doré dans le calendrier et dans un encadré jaune en haut de la note du jour.</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
+                            <p class="font-semibold text-zen-text dark:text-white">Vue Tâches & Fond d’écran</p>
+                            <p>L’onglet <strong>Tâches</strong> de la barre latérale regroupe vos tâches d’aujourd’hui, de demain et de la semaine avec cases à cocher directes. Le fond d’écran accepte les images et GIFs animés.</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-black/[0.035] dark:bg-white/[0.05] space-y-1">
+                            <p class="font-semibold text-zen-text dark:text-white">Export complet (.zip) & raccourcis</p>
+                            <p><strong>Tout exporter</strong> range tout dans des dossiers : <code class="font-mono">sauvegarde/</code>, <code class="font-mono">modele/</code>, <code class="font-mono">anniversaires/</code>, <code class="font-mono">fond-ecran/</code> et <code class="font-mono">notes/AAAA/</code>.</p>
+                            <p class="opacity-80">Raccourcis : <code class="font-mono">Cmd/Ctrl+E</code> Lire/Éditer · <code class="font-mono">Cmd/Ctrl+S</code> Sauver · <code class="font-mono">Cmd/Ctrl+,</code> Paramètres · <code class="font-mono">Échap</code> Fermer.</p>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
     </div>
@@ -771,6 +857,12 @@
     <script>
         const STORAGE_KEY = 'lunamd_v1_data';
         const DEFAULT_TEMPLATE_NAME = '0. Modèle.md';
+        const DEFAULT_BIRTHDAYS_NAME = 'Anniversaires.md';
+        const MAX_JSON_BG_BYTES = 10 * 1024 * 1024;
+        const BG_DB_NAME = 'lunamd_media';
+        const BG_DB_VERSION = 1;
+        const BG_STORE_NAME = 'backgrounds';
+        const BG_RECORD_KEY = 'current';
 
         let state = {
             notes: {},
@@ -778,17 +870,22 @@
             templateName: DEFAULT_TEMPLATE_NAME,
             template: '',
             templateUpdatedAt: null,
+            birthdays: '',
+            birthdaysUpdatedAt: null,
+            backgroundMeta: null,
             lastBackupAt: null
         };
 
         let activeDate = getTodayKey();
         let isEditing = false;
-        let isTemplateMode = false;
+        let editorDoc = 'note'; // 'note' | 'template' | 'birthdays'
         let confirmApplyTemplate = false;
         let backupImportMode = 'merge';
         let sidebarTab = 'calendar';
         let calViewYear = new Date().getFullYear();
         let calViewMonth = new Date().getMonth();
+        let backgroundUrl = null;
+        let guideOpen = false;
 
         // --- DATES ---
         function formatDateKey(d) {
@@ -843,6 +940,381 @@
             return /^0\.\s*mod[eè]le\.md$/i.test((filename || '').normalize('NFC').trim());
         }
 
+        function isBirthdaysFilename(filename) {
+            const norm = normalizeFilename(filename);
+            if (!norm) return false;
+            return /^(?:anniversaires?|birthdays?)\.md$/i.test(norm);
+        }
+
+        const MONTHS_FR = [
+            { name: 'Janvier', num: '01', days: 31 },
+            { name: 'Février', num: '02', days: 29 },
+            { name: 'Mars', num: '03', days: 31 },
+            { name: 'Avril', num: '04', days: 30 },
+            { name: 'Mai', num: '05', days: 31 },
+            { name: 'Juin', num: '06', days: 30 },
+            { name: 'Juillet', num: '07', days: 31 },
+            { name: 'Août', num: '08', days: 31 },
+            { name: 'Septembre', num: '09', days: 30 },
+            { name: 'Octobre', num: '10', days: 31 },
+            { name: 'Novembre', num: '11', days: 30 },
+            { name: 'Décembre', num: '12', days: 31 }
+        ];
+
+        function stripAccents(str) {
+            return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        }
+
+        const MONTH_NAME_TO_NUM = MONTHS_FR.reduce((acc, m) => {
+            acc[stripAccents(m.name).toLowerCase()] = m.num;
+            return acc;
+        }, {});
+
+        function createDefaultBirthdaysTemplate() {
+            return MONTHS_FR.map(m => {
+                const lines = [`${m.name}:`];
+                for (let d = 1; d <= m.days; d++) {
+                    lines.push(`${String(d).padStart(2, '0')}: `);
+                }
+                return lines.join('\n');
+            }).join('\n\n');
+        }
+
+        function parseBirthdays(text) {
+            const map = {};
+            if (!text || typeof text !== 'string') return map;
+            let currentMonth = null;
+            for (const rawLine of text.split(/\r?\n/)) {
+                const line = rawLine.trim();
+                if (!line || line.startsWith('#')) continue;
+                const monthCandidate = stripAccents(line.replace(/:$/, '').trim()).toLowerCase();
+                if (MONTH_NAME_TO_NUM[monthCandidate]) {
+                    currentMonth = MONTH_NAME_TO_NUM[monthCandidate];
+                    continue;
+                }
+                if (!currentMonth) continue;
+                const dayMatch = line.match(/^(\d{1,2})\s*[:\-]\s*(.+)$/);
+                if (!dayMatch) continue;
+                const dayNum = Number(dayMatch[1]);
+                if (dayNum < 1 || dayNum > 31) continue;
+                const names = dayMatch[2]
+                    .split(',')
+                    .map(s => s.trim())
+                    .filter(s => s.length > 0 && s !== '(entrer un prénom)');
+                if (names.length === 0) continue;
+                const mmdd = `${currentMonth}-${String(dayNum).padStart(2, '0')}`;
+                map[mmdd] = map[mmdd] ? map[mmdd].concat(names) : names;
+            }
+            return map;
+        }
+
+        function getBirthdaysForDate(dateKey, birthdaysMap) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return [];
+            return (birthdaysMap && birthdaysMap[dateKey.slice(5)]) || [];
+        }
+
+        function countBirthdays(birthdaysMap) {
+            let total = 0;
+            for (const names of Object.values(birthdaysMap || {})) {
+                total += names.length;
+            }
+            return total;
+        }
+
+        const BIRTHDAY_MD_BLOCK_REGEX = /^>[ \t]*(?:🎂[ \t]*\*\*Anniversaires?(?:[ \t]+du[ \t]+jour)?[ \t]*:\*\*.*|\[!(?:birthday|anniversaire)\][ \t]*.*)\r?\n?/gim;
+
+        function formatBirthdayMarkdownLine(names) {
+            const label = names.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour';
+            return `> 🎂 **${label} :** ${names.join(', ')}`;
+        }
+
+        function syncBirthdayBlockInMarkdown(content, dateKey, birthdaysMap) {
+            if (typeof content !== 'string') content = '';
+            const names = getBirthdaysForDate(dateKey, birthdaysMap);
+            const fmMatch = content.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+            const frontmatter = fmMatch ? fmMatch[0] : '';
+            const body = fmMatch ? content.slice(frontmatter.length) : content;
+
+            const cleanedBody = body
+                .replace(BIRTHDAY_MD_BLOCK_REGEX, '')
+                .replace(/^\r?\n+/, '');
+
+            if (names.length === 0) {
+                if (!frontmatter) return cleanedBody;
+                return cleanedBody ? `${frontmatter}\n${cleanedBody}` : frontmatter;
+            }
+
+            const line = formatBirthdayMarkdownLine(names);
+            if (!frontmatter) {
+                return cleanedBody ? `${line}\n\n${cleanedBody}` : `${line}\n`;
+            }
+            const fmClean = frontmatter.endsWith('\n') ? frontmatter : `${frontmatter}\n`;
+            return cleanedBody ? `${fmClean}\n${line}\n\n${cleanedBody}` : `${fmClean}\n${line}\n`;
+        }
+
+        function enhanceBirthdayCallouts(rootEl) {
+            rootEl.querySelectorAll('blockquote').forEach(bq => {
+                const rawText = (bq.textContent || '').trim();
+                let namesText = '';
+                const emojiMatch = rawText.match(/^🎂\s*Anniversaires?(?:\s+du\s+jour)?\s*:\s*(.+)$/i);
+                const calloutMatch = rawText.match(/^\[!(?:birthday|anniversaire)\]\s*(?:🎂\s*)?(?:Anniversaires?(?:\s+du\s+jour)?\s*:\s*)?(.+)$/i);
+                if (emojiMatch) namesText = emojiMatch[1].trim();
+                else if (calloutMatch) namesText = calloutMatch[1].trim();
+                if (!namesText) return;
+
+                const isPlural = namesText.includes(',');
+                const card = document.createElement('div');
+                card.className = 'my-4 px-4 py-3 rounded-2xl bg-amber-300/35 dark:bg-amber-400/20 border border-amber-400/65 dark:border-amber-300/45 backdrop-blur-md flex items-center gap-3 text-amber-950 dark:text-amber-100 shadow-sm';
+
+                const iconWrap = document.createElement('span');
+                iconWrap.className = 'w-8 h-8 rounded-xl bg-amber-400/50 dark:bg-amber-400/30 flex items-center justify-center flex-shrink-0';
+                iconWrap.innerHTML = '<i class="ph-fill ph-cake text-base text-amber-800 dark:text-amber-200"></i>';
+
+                const textWrap = document.createElement('div');
+                textWrap.className = 'min-w-0';
+
+                const labelEl = document.createElement('p');
+                labelEl.className = 'text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300';
+                labelEl.textContent = isPlural ? 'Anniversaires du jour' : 'Anniversaire du jour';
+
+                const namesEl = document.createElement('p');
+                namesEl.className = 'text-sm font-semibold truncate';
+                namesEl.textContent = namesText;
+
+                textWrap.appendChild(labelEl);
+                textWrap.appendChild(namesEl);
+                card.appendChild(iconWrap);
+                card.appendChild(textWrap);
+                bq.replaceWith(card);
+            });
+        }
+
+        const WEEKDAY_TAG_TO_JS_DAY = {
+            dimanche: [0],
+            lundi: [1],
+            mardi: [2],
+            mercredi: [3],
+            jeudi: [4],
+            vendredi: [5],
+            samedi: [6],
+            semaine: [1, 2, 3, 4, 5],
+            weekend: [0, 6],
+            'week-end': [0, 6]
+        };
+
+        const WEEKDAY_TAG_REGEX = /(^|[\s(])#(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|semaine|week-?end)(?=$|[\s).,;:!?])/gi;
+
+        function filterTemplateByWeekday(template, dateKey) {
+            if (!template || typeof template !== 'string') return template;
+            const jsDay = parseDateKey(dateKey).getDay();
+            const lines = template.split(/\r?\n/);
+            const kept = [];
+
+            for (const line of lines) {
+                const matchedDays = [];
+                let match;
+                WEEKDAY_TAG_REGEX.lastIndex = 0;
+                while ((match = WEEKDAY_TAG_REGEX.exec(line)) !== null) {
+                    const days = WEEKDAY_TAG_TO_JS_DAY[match[2].toLowerCase()];
+                    if (days) matchedDays.push(...days);
+                }
+                if (matchedDays.length === 0) {
+                    kept.push(line);
+                    continue;
+                }
+                if (matchedDays.includes(jsDay)) {
+                    const cleaned = line
+                        .replace(WEEKDAY_TAG_REGEX, '$1')
+                        .replace(/[ \t]{2,}/g, ' ')
+                        .trimEnd();
+                    kept.push(cleaned);
+                }
+            }
+            return kept.join('\n').replace(/\n{3,}/g, '\n\n');
+        }
+
+        function extractTasksFromMarkdown(content) {
+            if (!content || typeof content !== 'string') return [];
+            const tasks = [];
+            const regex = /^\s*[-*]\s+\[([ xX])\]\s*(.*)$/gm;
+            let match;
+            let idx = 0;
+            while ((match = regex.exec(content)) !== null) {
+                const text = match[2].trim();
+                const checked = match[1].toLowerCase() === 'x';
+                if (text.length > 0) {
+                    tasks.push({ index: idx, text, checked });
+                }
+                idx++;
+            }
+            return tasks;
+        }
+
+        function sanitizeBackgroundMeta(raw) {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+            if (typeof raw.filename !== 'string' || !raw.filename.trim()) return null;
+            const opacity = (typeof raw.opacity === 'number' && !isNaN(raw.opacity))
+                ? Math.min(1, Math.max(0.05, raw.opacity))
+                : 0.35;
+            const blur = (typeof raw.blur === 'number' && !isNaN(raw.blur))
+                ? Math.min(24, Math.max(0, raw.blur))
+                : 2;
+            return {
+                filename: raw.filename.trim(),
+                mimeType: (typeof raw.mimeType === 'string' && raw.mimeType.trim()) ? raw.mimeType : 'image/png',
+                opacity,
+                blur,
+                updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
+            };
+        }
+
+        // --- INDEXEDDB FOND D'ÉCRAN ---
+        function openBgDb() {
+            return new Promise((resolve, reject) => {
+                if (typeof indexedDB === 'undefined') {
+                    reject(new Error('IndexedDB unavailable'));
+                    return;
+                }
+                const req = indexedDB.open(BG_DB_NAME, BG_DB_VERSION);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(BG_STORE_NAME)) {
+                        db.createObjectStore(BG_STORE_NAME);
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+            });
+        }
+
+        async function saveBackgroundBlob(blob, filename, mimeType, updatedAt) {
+            try {
+                const db = await openBgDb();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(BG_STORE_NAME, 'readwrite');
+                    tx.objectStore(BG_STORE_NAME).put({ blob, filename, mimeType, updatedAt }, BG_RECORD_KEY);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+                db.close();
+                return true;
+            } catch (err) {
+                console.warn('Failed to save background blob:', err);
+                return false;
+            }
+        }
+
+        async function loadBackgroundBlob() {
+            try {
+                const db = await openBgDb();
+                const record = await new Promise((resolve, reject) => {
+                    const tx = db.transaction(BG_STORE_NAME, 'readonly');
+                    const req = tx.objectStore(BG_STORE_NAME).get(BG_RECORD_KEY);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => reject(req.error);
+                });
+                db.close();
+                if (!record || !(record.blob instanceof Blob)) return null;
+                return record;
+            } catch (err) {
+                console.warn('Failed to load background blob:', err);
+                return null;
+            }
+        }
+
+        async function deleteBackgroundBlob() {
+            try {
+                const db = await openBgDb();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(BG_STORE_NAME, 'readwrite');
+                    tx.objectStore(BG_STORE_NAME).delete(BG_RECORD_KEY);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+                db.close();
+                return true;
+            } catch (err) {
+                console.warn('Failed to delete background blob:', err);
+                return false;
+            }
+        }
+
+        function blobToDataUrl(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Invalid DataURL'));
+                reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        function dataUrlToBlob(dataUrl) {
+            try {
+                const parts = dataUrl.split(',');
+                if (parts.length < 2) return null;
+                const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+                const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+                const binary = atob(parts[1]);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                return new Blob([bytes], { type: mime });
+            } catch {
+                return null;
+            }
+        }
+
+        function applyBgObjectUrl(blob) {
+            if (backgroundUrl) {
+                URL.revokeObjectURL(backgroundUrl);
+                backgroundUrl = null;
+            }
+            if (blob) {
+                backgroundUrl = URL.createObjectURL(blob);
+            }
+            applyBackgroundToDom();
+            updateBackgroundUI();
+        }
+
+        function applyBackgroundToDom() {
+            const imgEl = document.getElementById('custom-bg-img');
+            const veilEl = document.getElementById('custom-bg-veil');
+            const orbsEl = document.getElementById('ambient-orbs');
+            if (!imgEl || !veilEl || !orbsEl) return;
+
+            if (backgroundUrl) {
+                const opacity = state.backgroundMeta?.opacity ?? 0.35;
+                const blur = Math.round(state.backgroundMeta?.blur ?? 2);
+                imgEl.src = backgroundUrl;
+                imgEl.style.opacity = String(opacity);
+                imgEl.style.filter = blur > 0 ? `blur(${blur}px)` : '';
+                imgEl.classList.remove('hidden');
+                veilEl.classList.remove('hidden');
+                orbsEl.classList.add('hidden');
+            } else {
+                imgEl.removeAttribute('src');
+                imgEl.classList.add('hidden');
+                veilEl.classList.add('hidden');
+                orbsEl.classList.remove('hidden');
+            }
+        }
+
+        async function loadBackgroundFromDb() {
+            const stored = await loadBackgroundBlob();
+            if (!stored) return;
+            applyBgObjectUrl(stored.blob);
+            if (!state.backgroundMeta) {
+                state.backgroundMeta = {
+                    filename: stored.filename,
+                    mimeType: stored.mimeType,
+                    opacity: 0.35,
+                    blur: 2,
+                    updatedAt: stored.updatedAt
+                };
+                saveState();
+                updateBackgroundUI();
+            }
+        }
+
         function applyTemplateVariables(template, dateKey) {
             const d = parseDateKey(dateKey);
             const yearFull = String(d.getFullYear());
@@ -885,7 +1357,8 @@
 
         function defaultTemplate(dateKey, customTemplate) {
             if (typeof customTemplate === 'string' && customTemplate.trim().length > 0) {
-                return applyTemplateVariables(customTemplate, dateKey);
+                const filtered = filterTemplateByWeekday(customTemplate, dateKey);
+                return applyTemplateVariables(filtered, dateKey);
             }
             return `---\ndate: ${dateKey}\ntags:\n  - daily\n---\n\n# ${formatFrenchLongDate(dateKey)}\n\n## Mes tâches\n\n- [ ] \n`;
         }
@@ -896,6 +1369,9 @@
             applyTheme();
             syncSettingsInputsFromState();
             updateBackupUI();
+            updateBirthdaysUI();
+            updateBackgroundUI();
+            loadBackgroundFromDb();
 
             const params = new URLSearchParams(window.location.search);
             const paramDate = params.get('date');
@@ -963,13 +1439,18 @@
                         templateName: (typeof parsed.templateName === 'string' && parsed.templateName.trim()) ? parsed.templateName.trim() : DEFAULT_TEMPLATE_NAME,
                         template: typeof parsed.template === 'string' ? parsed.template : '',
                         templateUpdatedAt: typeof parsed.templateUpdatedAt === 'string' ? parsed.templateUpdatedAt : null,
+                        birthdays: (typeof parsed.birthdays === 'string' && parsed.birthdays.trim()) ? parsed.birthdays : createDefaultBirthdaysTemplate(),
+                        birthdaysUpdatedAt: typeof parsed.birthdaysUpdatedAt === 'string' ? parsed.birthdaysUpdatedAt : null,
+                        backgroundMeta: sanitizeBackgroundMeta(parsed.backgroundMeta),
                         lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : null
                     };
                 } else {
                     state.darkMode = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
+                    state.birthdays = createDefaultBirthdaysTemplate();
                 }
             } catch (e) {
                 console.error(e);
+                state.birthdays = createDefaultBirthdaysTemplate();
             }
         }
 
@@ -982,18 +1463,29 @@
         }
 
         function ensureNoteExists(dateKey) {
+            const bMap = parseBirthdays(state.birthdays);
             if (!state.notes[dateKey]) {
                 state.notes[dateKey] = {
-                    content: defaultTemplate(dateKey, state.template),
+                    content: syncBirthdayBlockInMarkdown(defaultTemplate(dateKey, state.template), dateKey, bMap),
                     updatedAt: new Date().toISOString()
                 };
                 saveState();
+            } else {
+                const synced = syncBirthdayBlockInMarkdown(state.notes[dateKey].content, dateKey, bMap);
+                if (synced !== state.notes[dateKey].content) {
+                    state.notes[dateKey] = {
+                        ...state.notes[dateKey],
+                        content: synced,
+                        updatedAt: new Date().toISOString()
+                    };
+                    saveState();
+                }
             }
         }
 
         // --- NAVIGATION ---
         function openDate(dateKey) {
-            isTemplateMode = false;
+            editorDoc = 'note';
             activeDate = dateKey;
             ensureNoteExists(dateKey);
 
@@ -1006,8 +1498,8 @@
             calViewMonth = parsedActive.getMonth();
 
             renderReadingView();
-            renderNotesList();
             if (sidebarTab === 'calendar') renderCalendar();
+            else renderTasksSidebar();
         }
 
         function goToToday() {
@@ -1050,10 +1542,19 @@
 
         function handleEditorInput() {
             const val = document.getElementById('md-editor').value;
-            if (isTemplateMode) {
+            if (editorDoc === 'template') {
                 state.template = val;
                 state.templateUpdatedAt = new Date().toISOString();
                 saveState();
+                document.getElementById('save-status').textContent = 'Sauvegardé';
+                return;
+            }
+            if (editorDoc === 'birthdays') {
+                state.birthdays = val;
+                state.birthdaysUpdatedAt = new Date().toISOString();
+                saveState();
+                updateBirthdaysUI();
+                if (sidebarTab === 'calendar') renderCalendar();
                 document.getElementById('save-status').textContent = 'Sauvegardé';
                 return;
             }
@@ -1064,6 +1565,7 @@
                 updatedAt: new Date().toISOString()
             };
             saveState();
+            if (sidebarTab === 'tasks') renderTasksSidebar();
             document.getElementById('save-status').textContent = 'Sauvegardé';
         }
 
@@ -1173,7 +1675,11 @@
         }
 
         function renderReadingView() {
-            const raw = isTemplateMode ? (state.template || '') : (state.notes[activeDate]?.content || '');
+            const raw = editorDoc === 'template'
+                ? (state.template || '')
+                : editorDoc === 'birthdays'
+                    ? (state.birthdays || '')
+                    : (state.notes[activeDate]?.content || '');
             const { props, body } = parseFrontmatter(raw);
 
             const propContainer = document.getElementById('luna-properties-container');
@@ -1213,6 +1719,9 @@
                 ? marked.parse(body || '', { gfm: true, breaks: true, async: false })
                 : escapeHtml(body).replace(/\n/g, '<br>');
             bodyEl.innerHTML = sanitizeHtml(String(parsedHtml));
+            if (editorDoc === 'note') {
+                enhanceBirthdayCallouts(bodyEl);
+            }
             highlightInlineTags(bodyEl);
 
             let taskIdx = 0;
@@ -1249,7 +1758,11 @@
         }
 
         function toggleTaskCheckbox(targetIndex) {
-            const content = isTemplateMode ? (state.template || '') : (state.notes[activeDate]?.content || '');
+            const content = editorDoc === 'template'
+                ? (state.template || '')
+                : editorDoc === 'birthdays'
+                    ? (state.birthdays || '')
+                    : (state.notes[activeDate]?.content || '');
             let count = 0;
             const updated = content.replace(/^(\s*[-*]\s+)\[([ xX])\]/gm, (match, prefix, stateChar) => {
                 if (count === targetIndex) {
@@ -1261,9 +1774,17 @@
                 return match;
             });
 
-            if (isTemplateMode) {
+            if (editorDoc === 'template') {
                 state.template = updated;
                 state.templateUpdatedAt = new Date().toISOString();
+                document.getElementById('md-editor').value = updated;
+                saveState();
+                renderReadingView();
+                return;
+            }
+            if (editorDoc === 'birthdays') {
+                state.birthdays = updated;
+                state.birthdaysUpdatedAt = new Date().toISOString();
                 document.getElementById('md-editor').value = updated;
                 saveState();
                 renderReadingView();
@@ -1279,59 +1800,157 @@
             document.getElementById('md-editor').value = updated;
             saveState();
             renderReadingView();
+            if (sidebarTab === 'tasks') renderTasksSidebar();
         }
 
-        // --- LISTE DES NOTES CATÉGORISÉE PAR ANNÉE ---
-        function renderNotesList() {
-            const list = document.getElementById('notes-list');
-            const q = document.getElementById('search-input').value.toLowerCase().trim();
-            const keys = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
-
-            const filtered = keys.filter(k => {
-                if (!q) return true;
-                const readableDate = formatSidebarDate(k).toLowerCase();
-                return k.includes(q) || readableDate.includes(q) || (state.notes[k].content || '').toLowerCase().includes(q);
+        function toggleTaskForDate(dateKey, targetIndex) {
+            const existing = state.notes[dateKey];
+            if (!existing) return;
+            let count = 0;
+            const updated = existing.content.replace(/^(\s*[-*]\s+)\[([ xX])\]/gm, (match, prefix, stateChar) => {
+                if (count === targetIndex) {
+                    count++;
+                    const nextChar = stateChar.toLowerCase() === 'x' ? ' ' : 'x';
+                    return `${prefix}[${nextChar}]`;
+                }
+                count++;
+                return match;
             });
+            state.notes[dateKey] = {
+                ...existing,
+                content: updated,
+                updatedAt: new Date().toISOString()
+            };
+            saveState();
+            if (editorDoc === 'note' && activeDate === dateKey) {
+                document.getElementById('md-editor').value = updated;
+                renderReadingView();
+            }
+            renderTasksSidebar();
+        }
 
-            if (filtered.length === 0) {
-                list.innerHTML = `<div class="py-8 text-center text-xs text-zen-muted dark:text-zen-darkMuted">Aucune note trouvée</div>`;
-                return;
+        // --- VUE TÂCHES DANS LA BARRE LATÉRALE ---
+        function renderTasksSidebar() {
+            const container = document.getElementById('sidebar-tasks-view');
+            if (!container) return;
+
+            const todayKey = getTodayKey();
+            const todayDate = parseDateKey(todayKey);
+            const tomorrowDate = new Date(todayDate);
+            tomorrowDate.setDate(todayDate.getDate() + 1);
+            const tomorrowKey = formatDateKey(tomorrowDate);
+
+            const buildGroup = (key, label) => {
+                const note = state.notes[key];
+                return {
+                    key,
+                    label,
+                    hasNote: Boolean(note),
+                    tasks: note ? extractTasksFromMarkdown(note.content) : []
+                };
+            };
+
+            const todayGroup = buildGroup(todayKey, formatSidebarDate(todayKey));
+            const tomorrowGroup = buildGroup(tomorrowKey, formatSidebarDate(tomorrowKey));
+
+            const weekdayIdx = (todayDate.getDay() + 6) % 7;
+            const monday = new Date(todayDate);
+            monday.setDate(todayDate.getDate() - weekdayIdx);
+
+            const weekGroups = [];
+            let weekTotal = 0;
+            let weekDone = 0;
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(monday);
+                d.setDate(monday.getDate() + i);
+                const k = formatDateKey(d);
+                if (k === todayKey || k === tomorrowKey) continue;
+                const g = buildGroup(k, formatSidebarDate(k));
+                if (g.tasks.length > 0) {
+                    weekTotal += g.tasks.length;
+                    weekDone += g.tasks.filter(t => t.checked).length;
+                    weekGroups.push(g);
+                }
             }
 
-            const grouped = {};
-            for (const key of filtered) {
-                const year = key.slice(0, 4);
-                if (!grouped[year]) grouped[year] = [];
-                grouped[year].push(key);
-            }
+            const renderBadge = (done, total) => {
+                if (total === 0) return '';
+                return `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/[0.10] text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">${done}/${total}</span>`;
+            };
 
-            const today = getTodayKey();
-            const years = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+            const renderTaskRow = (dateKey, task) => `
+                <div class="flex items-start gap-2 py-1 text-xs leading-snug">
+                    <button type="button" onclick="toggleTaskForDate('${dateKey}', ${task.index})" aria-label="${task.checked ? 'Marquer comme non fait' : 'Marquer comme fait'}"
+                        class="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 transition active:scale-90 ${task.checked ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-400/70 dark:border-slate-500/80 hover:border-emerald-500'}">
+                        ${task.checked ? '<i class="ph-bold ph-check text-[9px]"></i>' : ''}
+                    </button>
+                    <button type="button" onclick="openDate('${dateKey}'); closeDrawer();"
+                        class="flex-1 min-w-0 text-left break-words transition ${task.checked ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100 hover:text-emerald-600 dark:hover:text-emerald-400'}">
+                        ${escapeHtml(task.text)}
+                    </button>
+                </div>
+            `;
 
-            list.innerHTML = years.map(year => {
-                const itemsHtml = grouped[year].map(key => {
-                    const isActive = !isTemplateMode && key === activeDate;
-                    const label = formatSidebarDate(key);
+            const todayDone = todayGroup.tasks.filter(t => t.checked).length;
+            const tomorrowDone = tomorrowGroup.tasks.filter(t => t.checked).length;
+
+            const weekHtml = weekGroups.length === 0
+                ? '<p class="text-[11px] text-slate-500 dark:text-slate-400 py-0.5">Aucune autre tâche cette semaine.</p>'
+                : `<div class="space-y-2.5">${weekGroups.map(g => {
+                    const isSel = editorDoc === 'note' && activeDate === g.key;
+                    const gDone = g.tasks.filter(t => t.checked).length;
                     return `
-                        <button onclick="openDate('${key}'); closeDrawer();"
-                            class="w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
-                                isActive
-                                ? 'glass-note-active font-semibold text-zen-text dark:text-white'
-                                : 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06] text-zen-text/90 dark:text-zen-darkText/90'
-                            }">
-                            <span class="text-xs capitalize truncate">${escapeHtml(label)}</span>
-                            ${key === today ? '<span class="luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0">Jour</span>' : ''}
-                        </button>
+                        <div class="rounded-lg px-2 py-1.5 ${isSel ? 'bg-emerald-500/10 border border-emerald-500/25' : 'bg-black/[0.025] dark:bg-white/[0.03]'}">
+                            <button type="button" onclick="openDate('${g.key}'); closeDrawer();" class="w-full flex items-center justify-between gap-2 mb-1 text-left">
+                                <span class="text-[11px] font-semibold capitalize text-slate-600 dark:text-slate-300 truncate hover:text-emerald-600 dark:hover:text-emerald-400 transition">${escapeHtml(g.label)}</span>
+                                ${renderBadge(gDone, g.tasks.length)}
+                            </button>
+                            <div class="space-y-0.5">${g.tasks.map(t => renderTaskRow(g.key, t)).join('')}</div>
+                        </div>
                     `;
-                }).join('');
+                }).join('')}</div>`;
 
-                return `
-                    <div class="space-y-1">
-                        <div class="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-zen-muted dark:text-zen-darkMuted tabular-nums">${escapeHtml(year)}</div>
-                        <div class="space-y-0.5">${itemsHtml}</div>
+            container.innerHTML = `
+                <section class="rounded-xl bg-white/55 dark:bg-white/[0.055] border border-emerald-500/25 dark:border-emerald-400/20 p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" onclick="openDate('${todayGroup.key}'); closeDrawer();" class="flex items-center gap-1.5 min-w-0 text-left group">
+                            <i class="ph-bold ph-check-square text-sm text-emerald-500 flex-shrink-0"></i>
+                            <span class="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition truncate">Aujourd’hui</span>
+                        </button>
+                        ${renderBadge(todayDone, todayGroup.tasks.length)}
                     </div>
-                `;
-            }).join('');
+                    ${todayGroup.tasks.length === 0
+                        ? '<p class="text-[11px] text-slate-500 dark:text-slate-400 py-0.5">Aucune tâche pour aujourd’hui.</p>'
+                        : `<div class="divide-y divide-black/[0.05] dark:divide-white/[0.06]">${todayGroup.tasks.map(t => renderTaskRow(todayGroup.key, t)).join('')}</div>`}
+                </section>
+
+                <section class="rounded-xl bg-white/45 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" onclick="openDate('${tomorrowGroup.key}'); closeDrawer();" class="flex items-center gap-1.5 min-w-0 text-left group">
+                            <i class="ph-bold ph-clock text-sm text-sky-500 flex-shrink-0"></i>
+                            <span class="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition truncate">Demain</span>
+                        </button>
+                        ${renderBadge(tomorrowDone, tomorrowGroup.tasks.length)}
+                    </div>
+                    ${tomorrowGroup.tasks.length === 0
+                        ? `<div class="flex items-center justify-between gap-2 py-0.5">
+                               <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${tomorrowGroup.hasNote ? 'Aucune tâche prévue.' : 'Note non créée.'}</p>
+                               ${!tomorrowGroup.hasNote ? `<button type="button" onclick="openDate('${tomorrowGroup.key}'); closeDrawer();" class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap">Ouvrir</button>` : ''}
+                           </div>`
+                        : `<div class="divide-y divide-black/[0.05] dark:divide-white/[0.06]">${tomorrowGroup.tasks.map(t => renderTaskRow(tomorrowGroup.key, t)).join('')}</div>`}
+                </section>
+
+                <section class="rounded-xl bg-white/45 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <i class="ph-bold ph-calendar-dots text-sm text-indigo-400 flex-shrink-0"></i>
+                            <span class="text-xs font-display font-bold tracking-tight text-slate-900 dark:text-white truncate">Cette semaine</span>
+                        </div>
+                        ${renderBadge(weekDone, weekTotal)}
+                    </div>
+                    ${weekHtml}
+                </section>
+            `;
         }
 
         // --- IMPORT / EXPORT .MD ---
@@ -1341,6 +1960,7 @@
 
             let imported = 0;
             let importedTemplate = null;
+            let importedBirthdays = false;
             const touchedDates = [];
             for (const file of files) {
                 const text = await file.text();
@@ -1349,6 +1969,12 @@
                     state.template = text;
                     state.templateUpdatedAt = new Date().toISOString();
                     importedTemplate = file.name;
+                    continue;
+                }
+                if (isBirthdaysFilename(file.name)) {
+                    state.birthdays = text;
+                    state.birthdaysUpdatedAt = new Date().toISOString();
+                    importedBirthdays = true;
                     continue;
                 }
                 const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
@@ -1364,11 +1990,20 @@
             }
 
             saveState();
-            if (!isTemplateMode) openDate(activeDate);
-            else renderReadingView();
+            if (editorDoc === 'note') openDate(activeDate);
+            else {
+                if (editorDoc === 'birthdays') document.getElementById('md-editor').value = state.birthdays;
+                if (editorDoc === 'template') document.getElementById('md-editor').value = state.template;
+                renderReadingView();
+                if (sidebarTab === 'calendar') renderCalendar();
+                else renderTasksSidebar();
+            }
             event.target.value = '';
             updateTemplateUI();
-            if (importedTemplate && imported === 0) {
+            updateBirthdaysUI();
+            if (importedBirthdays && !importedTemplate && imported === 0) {
+                showToast('Anniversaires importés');
+            } else if (importedTemplate && imported === 0) {
                 showToast(`Modèle « ${importedTemplate} » importé`);
             } else if (importedTemplate) {
                 showToast(`${imported} note(s) + modèle importés`);
@@ -1416,7 +2051,7 @@
 
             for (const entry of entries) {
                 const nameBytes = encoder.encode(entry.name.replace(/^\/+/, ''));
-                const dataBytes = encoder.encode(entry.content);
+                const dataBytes = (typeof entry.content === 'string') ? encoder.encode(entry.content) : entry.content;
                 const checksum = crc32(dataBytes);
                 const { dosTime, dosDate } = toDosDateTime(entry.updatedAt);
 
@@ -1483,14 +2118,39 @@
             const todayKey = getTodayKey();
             const entries = [];
 
-            // 1. Sauvegarde JSON complète
+            let bgInput = null;
+            const storedBg = await loadBackgroundBlob();
+            if (storedBg) {
+                try {
+                    const buf = await storedBg.blob.arrayBuffer();
+                    const bytes = new Uint8Array(buf);
+                    let dataUrl;
+                    if (storedBg.blob.size <= MAX_JSON_BG_BYTES) {
+                        dataUrl = await blobToDataUrl(storedBg.blob);
+                    }
+                    bgInput = {
+                        filename: state.backgroundMeta?.filename || storedBg.filename || 'background',
+                        bytes,
+                        dataUrl,
+                        updatedAt: state.backgroundMeta?.updatedAt || storedBg.updatedAt || exportedAt
+                    };
+                } catch (err) {
+                    console.warn('Could not read background for export:', err);
+                }
+            }
+
+            // 1. Sauvegarde JSON complète (v2)
             const payload = {
                 app: 'LunaMD',
-                version: 1,
+                version: 2,
                 exportedAt,
                 templateName: state.templateName || DEFAULT_TEMPLATE_NAME,
                 template: state.template || '',
                 ...(state.templateUpdatedAt ? { templateUpdatedAt: state.templateUpdatedAt } : {}),
+                birthdays: state.birthdays || createDefaultBirthdaysTemplate(),
+                ...(state.birthdaysUpdatedAt ? { birthdaysUpdatedAt: state.birthdaysUpdatedAt } : {}),
+                ...(state.backgroundMeta ? { backgroundMeta: state.backgroundMeta } : {}),
+                ...(bgInput && bgInput.dataUrl ? { backgroundDataUrl: bgInput.dataUrl } : {}),
                 notes: sanitizeNotesMap(state.notes)
             };
             entries.push({
@@ -1510,15 +2170,36 @@
                 updatedAt: state.templateUpdatedAt || exportedAt
             });
 
-            // 3. Toutes les notes .md rangées par année
+            // 3. Anniversaires (.md)
+            entries.push({
+                name: `anniversaires/${DEFAULT_BIRTHDAYS_NAME}`,
+                content: state.birthdays || createDefaultBirthdaysTemplate(),
+                updatedAt: state.birthdaysUpdatedAt || exportedAt
+            });
+
+            // 4. Fond d'écran personnalisé (image / GIF binaire)
+            if (bgInput && bgInput.bytes.length > 0) {
+                const safeBgName = bgInput.filename.replace(/^[\\/]+/, '').replace(/[\\/]+/g, '_') || 'background';
+                entries.push({
+                    name: `fond-ecran/${safeBgName}`,
+                    content: bgInput.bytes,
+                    updatedAt: bgInput.updatedAt
+                });
+            }
+
+            // 5. Toutes les notes .md rangées par année (avec encadré anniversaire synchronisé)
+            const bMapForZip = parseBirthdays(state.birthdays || '');
             const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
             for (const key of sortedKeys) {
                 const note = state.notes[key];
                 const yearMatch = key.match(/^(\d{4})-\d{2}-\d{2}$/);
                 const folder = yearMatch ? `notes/${yearMatch[1]}` : 'notes/autres';
+                const noteContent = yearMatch
+                    ? syncBirthdayBlockInMarkdown(note?.content || '', key, bMapForZip)
+                    : (note?.content || '');
                 entries.push({
                     name: `${folder}/${key}.md`,
-                    content: note?.content || '',
+                    content: noteContent,
                     updatedAt: note?.updatedAt
                 });
             }
@@ -1577,15 +2258,151 @@
                 state.templateUpdatedAt = new Date().toISOString();
                 saveState();
             }
-            isTemplateMode = true;
+            editorDoc = 'template';
             const tplName = state.templateName || DEFAULT_TEMPLATE_NAME;
             document.getElementById('header-filename').textContent = tplName;
             document.getElementById('luna-title').textContent = tplName;
             document.getElementById('md-editor').value = state.template;
             renderReadingView();
-            renderNotesList();
+            if (sidebarTab === 'calendar') renderCalendar();
+            else renderTasksSidebar();
             closeSettingsModal();
             closeDrawer();
+        }
+
+        function updateBirthdaysUI() {
+            const countEl = document.getElementById('birthdays-count-label');
+            if (!countEl) return;
+            const total = countBirthdays(parseBirthdays(state.birthdays));
+            countEl.textContent = total === 0
+                ? 'Aucun enregistré'
+                : `${total} anniversaire${total > 1 ? 's' : ''}`;
+        }
+
+        function openBirthdaysEditor() {
+            if (!state.birthdays || !state.birthdays.trim()) {
+                state.birthdays = createDefaultBirthdaysTemplate();
+                state.birthdaysUpdatedAt = new Date().toISOString();
+                saveState();
+            }
+            editorDoc = 'birthdays';
+            document.getElementById('header-filename').textContent = DEFAULT_BIRTHDAYS_NAME;
+            document.getElementById('luna-title').textContent = DEFAULT_BIRTHDAYS_NAME;
+            document.getElementById('md-editor').value = state.birthdays;
+            if (!isEditing) toggleMode();
+            renderReadingView();
+            if (sidebarTab === 'calendar') renderCalendar();
+            else renderTasksSidebar();
+            closeSettingsModal();
+            closeDrawer();
+        }
+
+        function updateBackgroundUI() {
+            const nameEl = document.getElementById('bg-filename-label');
+            const previewBox = document.getElementById('bg-preview-box');
+            const previewImg = document.getElementById('bg-preview-img');
+            const opacityVal = document.getElementById('bg-opacity-value');
+            const opacitySlider = document.getElementById('bg-opacity-slider');
+            const blurVal = document.getElementById('bg-blur-value');
+            const blurSlider = document.getElementById('bg-blur-slider');
+            const actionsRow = document.getElementById('bg-actions-row');
+            const importLabel = document.getElementById('bg-import-label');
+            const removeBtn = document.getElementById('btn-remove-bg');
+
+            const pct = Math.round((state.backgroundMeta?.opacity ?? 0.35) * 100);
+            const blur = Math.round(state.backgroundMeta?.blur ?? 2);
+
+            if (nameEl) {
+                if (state.backgroundMeta?.filename) {
+                    nameEl.textContent = state.backgroundMeta.filename;
+                    nameEl.classList.remove('hidden');
+                } else {
+                    nameEl.classList.add('hidden');
+                }
+            }
+            if (previewBox && previewImg) {
+                if (backgroundUrl) {
+                    previewImg.src = backgroundUrl;
+                    previewImg.style.opacity = String(state.backgroundMeta?.opacity ?? 0.35);
+                    previewImg.style.filter = `blur(${blur}px)`;
+                    previewBox.classList.remove('hidden');
+                } else {
+                    previewBox.classList.add('hidden');
+                }
+            }
+            if (opacityVal) opacityVal.textContent = `${pct}%`;
+            if (opacitySlider) opacitySlider.value = String(pct);
+            if (blurVal) blurVal.textContent = `${blur}px`;
+            if (blurSlider) blurSlider.value = String(blur);
+
+            if (actionsRow && importLabel && removeBtn) {
+                if (backgroundUrl) {
+                    actionsRow.className = 'grid grid-cols-2 gap-2';
+                    importLabel.textContent = 'Changer (img/GIF)';
+                    removeBtn.classList.remove('hidden');
+                    removeBtn.classList.add('flex');
+                } else {
+                    actionsRow.className = '';
+                    importLabel.textContent = 'Importer image / GIF';
+                    removeBtn.classList.add('hidden');
+                    removeBtn.classList.remove('flex');
+                }
+            }
+        }
+
+        async function handleImportBackground(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('Veuillez choisir une image ou un GIF');
+                return;
+            }
+            const updatedAt = new Date().toISOString();
+            const ok = await saveBackgroundBlob(file, file.name, file.type, updatedAt);
+            if (!ok) {
+                showToast('Impossible d’enregistrer l’image');
+                return;
+            }
+            state.backgroundMeta = {
+                filename: file.name,
+                mimeType: file.type,
+                opacity: state.backgroundMeta?.opacity ?? 0.35,
+                blur: state.backgroundMeta?.blur ?? 2,
+                updatedAt
+            };
+            saveState();
+            applyBgObjectUrl(file);
+            showToast('Fond d’écran appliqué');
+        }
+
+        async function handleRemoveBackground() {
+            await deleteBackgroundBlob();
+            state.backgroundMeta = null;
+            saveState();
+            applyBgObjectUrl(null);
+            showToast('Fond d’écran retiré');
+        }
+
+        function handleUpdateBackgroundStyle() {
+            if (!state.backgroundMeta) return;
+            const opacitySlider = document.getElementById('bg-opacity-slider');
+            const blurSlider = document.getElementById('bg-blur-slider');
+            if (opacitySlider) state.backgroundMeta.opacity = Number(opacitySlider.value) / 100;
+            if (blurSlider) state.backgroundMeta.blur = Number(blurSlider.value);
+            saveState();
+            applyBackgroundToDom();
+            updateBackgroundUI();
+        }
+
+        function toggleGuideSection() {
+            guideOpen = !guideOpen;
+            const btn = document.getElementById('btn-toggle-guide');
+            const content = document.getElementById('guide-content');
+            const chevron = document.getElementById('guide-chevron');
+            if (btn) btn.setAttribute('aria-expanded', guideOpen ? 'true' : 'false');
+            if (content) content.classList.toggle('hidden', !guideOpen);
+            if (chevron) chevron.classList.toggle('rotate-180', guideOpen);
         }
 
         function handleApplyTemplateClick() {
@@ -1595,7 +2412,8 @@
                 return;
             }
             confirmApplyTemplate = false;
-            const content = defaultTemplate(activeDate, state.template);
+            const bMap = parseBirthdays(state.birthdays);
+            const content = syncBirthdayBlockInMarkdown(defaultTemplate(activeDate, state.template), activeDate, bMap);
             const existing = state.notes[activeDate] || {};
             state.notes[activeDate] = {
                 ...existing,
@@ -1647,8 +2465,6 @@
         function openSettingsModal() {
             confirmApplyTemplate = false;
             syncSettingsInputsFromState();
-            updateBackupUI();
-            updateTemplateUI();
             document.getElementById('settings-modal').classList.remove('hidden');
         }
 
@@ -1661,6 +2477,8 @@
             updateSwitchEl('theme-switch', !!state.darkMode);
             updateBackupUI();
             updateTemplateUI();
+            updateBirthdaysUI();
+            updateBackgroundUI();
         }
 
         function updateSwitchEl(id, on) {
@@ -1693,7 +2511,7 @@
                 const formatted = formatDateTimeFR(state.lastBackupAt);
                 lastEl.textContent = formatted
                     ? `Dernier export : ${formatted}`
-                    : 'Tout exporter crée un .zip avec le JSON, le modèle et vos notes .md rangées par année.';
+                    : 'Tout exporter crée un .zip avec le JSON, le modèle, les anniversaires, le fond et vos notes .md classées par année.';
             }
             if (mergeBtn && replaceBtn) {
                 if (backupImportMode === 'merge') {
@@ -1707,7 +2525,7 @@
             if (hintEl) {
                 hintEl.textContent = backupImportMode === 'merge'
                     ? 'Import JSON : conserve vos notes existantes et garde la version la plus récente en cas de doublon.'
-                    : 'Attention : l’import JSON remplace toutes les notes et le modèle actuels.';
+                    : 'Attention : l’import JSON remplace toutes les notes, le modèle et les anniversaires actuels.';
             }
             if (importLabel && importIcon) {
                 if (backupImportMode === 'replace') {
@@ -1736,11 +2554,26 @@
                     notes: sanitizeNotesMap(raw.notes),
                     templateName: (typeof raw.templateName === 'string' && raw.templateName.trim()) ? raw.templateName.trim() : null,
                     template: typeof raw.template === 'string' ? raw.template : undefined,
-                    templateUpdatedAt: typeof raw.templateUpdatedAt === 'string' ? raw.templateUpdatedAt : null
+                    templateUpdatedAt: typeof raw.templateUpdatedAt === 'string' ? raw.templateUpdatedAt : null,
+                    birthdays: typeof raw.birthdays === 'string' ? raw.birthdays : undefined,
+                    birthdaysUpdatedAt: typeof raw.birthdaysUpdatedAt === 'string' ? raw.birthdaysUpdatedAt : null,
+                    backgroundMeta: sanitizeBackgroundMeta(raw.backgroundMeta),
+                    backgroundDataUrl: (typeof raw.backgroundDataUrl === 'string' && raw.backgroundDataUrl.startsWith('data:')) ? raw.backgroundDataUrl : null
                 };
             } catch (e) {
                 showToast('Fichier JSON invalide');
                 return;
+            }
+
+            if (parsed.backgroundDataUrl && parsed.backgroundMeta) {
+                const bgBlob = dataUrlToBlob(parsed.backgroundDataUrl);
+                if (bgBlob) {
+                    const ok = await saveBackgroundBlob(bgBlob, parsed.backgroundMeta.filename, parsed.backgroundMeta.mimeType, parsed.backgroundMeta.updatedAt);
+                    if (ok) {
+                        state.backgroundMeta = parsed.backgroundMeta;
+                        applyBgObjectUrl(bgBlob);
+                    }
+                }
             }
 
             const incomingEntries = Object.entries(parsed.notes);
@@ -1752,6 +2585,8 @@
                 if (parsed.template !== undefined) state.template = parsed.template;
                 if (parsed.templateName) state.templateName = parsed.templateName;
                 if (parsed.templateUpdatedAt) state.templateUpdatedAt = parsed.templateUpdatedAt;
+                if (parsed.birthdays !== undefined) state.birthdays = parsed.birthdays;
+                if (parsed.birthdaysUpdatedAt) state.birthdaysUpdatedAt = parsed.birthdaysUpdatedAt;
 
                 const sortedKeys = Object.keys(state.notes).sort((a, b) => b.localeCompare(a));
                 const nextActive = state.notes[activeDate] !== undefined ? activeDate : (sortedKeys[0] || getTodayKey());
@@ -1759,6 +2594,8 @@
                 openDate(nextActive);
                 updateBackupUI();
                 updateTemplateUI();
+                updateBirthdaysUI();
+                updateBackgroundUI();
                 showToast(`Sauvegarde restaurée (${appliedCount} note(s))`);
                 return;
             }
@@ -1789,41 +2626,56 @@
                 }
             }
 
+            if (parsed.birthdays !== undefined && parsed.birthdays.trim().length > 0) {
+                const incBdMs = parsed.birthdaysUpdatedAt ? new Date(parsed.birthdaysUpdatedAt).getTime() : 0;
+                const locBdMs = state.birthdaysUpdatedAt ? new Date(state.birthdaysUpdatedAt).getTime() : 0;
+                if (!state.birthdaysUpdatedAt || incBdMs > locBdMs) {
+                    state.birthdays = parsed.birthdays;
+                    state.birthdaysUpdatedAt = parsed.birthdaysUpdatedAt || new Date().toISOString();
+                }
+            }
+
             saveState();
-            if (!isTemplateMode) openDate(activeDate);
-            else renderReadingView();
+            if (editorDoc === 'note') openDate(activeDate);
+            else {
+                renderReadingView();
+                if (sidebarTab === 'calendar') renderCalendar();
+                else renderTasksSidebar();
+            }
             updateBackupUI();
             updateTemplateUI();
+            updateBirthdaysUI();
+            updateBackgroundUI();
             showToast(appliedCount > 0 ? `${appliedCount} note(s) importée(s) / mise(s) à jour` : 'Toutes les notes sont déjà à jour');
         }
 
-        // --- CALENDRIER DANS LA BARRE LATÉRALE ---
+        // --- CALENDRIER / TÂCHES DANS LA BARRE LATÉRALE ---
         function setSidebarTab(tab) {
-            sidebarTab = tab === 'calendar' ? 'calendar' : 'list';
-            const listBtn = document.getElementById('sidebar-tab-list');
+            sidebarTab = tab === 'tasks' ? 'tasks' : 'calendar';
             const calBtn = document.getElementById('sidebar-tab-calendar');
-            const listView = document.getElementById('sidebar-list-view');
+            const tasksBtn = document.getElementById('sidebar-tab-tasks');
             const calView = document.getElementById('sidebar-calendar-view');
-            if (!listBtn || !calBtn || !listView || !calView) return;
+            const tasksView = document.getElementById('sidebar-tasks-view');
+            if (!calBtn || !tasksBtn || !calView || !tasksView) return;
 
             const activeCls = 'py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm';
             const inactiveCls = 'py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap text-zen-muted dark:text-zen-darkMuted hover:text-zen-text dark:hover:text-slate-200';
 
             if (sidebarTab === 'calendar') {
-                listBtn.className = inactiveCls;
                 calBtn.className = activeCls;
-                listView.classList.add('hidden');
+                tasksBtn.className = inactiveCls;
+                tasksView.classList.add('hidden');
                 calView.classList.remove('hidden');
                 const d = parseDateKey(activeDate);
                 calViewYear = d.getFullYear();
                 calViewMonth = d.getMonth();
                 renderCalendar();
             } else {
-                listBtn.className = activeCls;
                 calBtn.className = inactiveCls;
+                tasksBtn.className = activeCls;
                 calView.classList.add('hidden');
-                listView.classList.remove('hidden');
-                renderNotesList();
+                tasksView.classList.remove('hidden');
+                renderTasksSidebar();
             }
         }
 
@@ -1841,6 +2693,7 @@
             const monthNotesEl = document.getElementById('calendar-month-notes');
             if (!titleEl || !gridEl || !countEl || !monthNotesEl) return;
 
+            const bMap = parseBirthdays(state.birthdays);
             const firstOfMonth = new Date(calViewYear, calViewMonth, 1);
             const labelRaw = firstOfMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
             titleEl.textContent = labelRaw.charAt(0).toUpperCase() + labelRaw.slice(1);
@@ -1876,16 +2729,28 @@
             gridEl.innerHTML = '';
             cells.forEach(({ key, day, inMonth }) => {
                 const hasNote = Boolean(state.notes[key]);
-                const isSelected = !isTemplateMode && key === activeDate;
+                const dayBirthdays = getBirthdaysForDate(key, bMap);
+                const hasBirthday = dayBirthdays.length > 0;
+                const isSelected = editorDoc === 'note' && key === activeDate;
                 const isToday = key === todayKey;
 
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.setAttribute('aria-label', `${key}${hasNote ? ' (note existante)' : ''}`);
+                const labelText = hasBirthday
+                    ? `Anniversaire : ${dayBirthdays.join(', ')}`
+                    : `${key}${hasNote ? ' (note existante)' : ''}`;
+                btn.setAttribute('aria-label', labelText);
+                btn.title = labelText;
 
                 let cls = 'relative aspect-square rounded-lg flex flex-col items-center justify-center text-[11px] leading-none tabular-nums transition active:scale-95 ';
-                if (isSelected) {
+                if (isSelected && hasBirthday) {
+                    cls += 'bg-amber-400 text-slate-950 font-bold shadow-sm ring-2 ring-amber-300/80';
+                } else if (isSelected) {
                     cls += 'bg-emerald-500 text-slate-950 font-bold shadow-sm';
+                } else if (hasBirthday && inMonth) {
+                    cls += 'bg-amber-400/25 dark:bg-amber-400/20 text-amber-800 dark:text-amber-200 ring-1 ring-amber-400/75 font-semibold hover:bg-amber-400/35 dark:hover:bg-amber-400/30';
+                } else if (hasBirthday) {
+                    cls += 'bg-amber-400/12 text-amber-700/75 dark:text-amber-300/65 ring-1 ring-amber-400/40 hover:bg-amber-400/20';
                 } else if (isToday) {
                     cls += 'ring-1 ring-emerald-500/70 font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]';
                 } else if (inMonth) {
@@ -1895,13 +2760,25 @@
                 }
                 btn.className = cls;
 
+                if (hasBirthday) {
+                    const cakeIcon = document.createElement('i');
+                    cakeIcon.className = 'ph-fill ph-cake text-[9px] leading-none mb-0.5 ' + (
+                        isSelected ? 'text-slate-950' : inMonth ? 'text-amber-600 dark:text-amber-300' : 'text-amber-600/60 dark:text-amber-300/60'
+                    );
+                    btn.appendChild(cakeIcon);
+                }
+
                 const num = document.createElement('span');
                 num.textContent = String(day);
                 btn.appendChild(num);
 
-                if (hasNote) {
+                if (hasNote && !hasBirthday) {
                     const dot = document.createElement('span');
                     dot.className = 'w-1 h-1 rounded-full mt-0.5 ' + (isSelected ? 'bg-slate-950/75' : inMonth ? 'bg-emerald-500' : 'bg-emerald-500/45');
+                    btn.appendChild(dot);
+                } else if (hasNote && hasBirthday) {
+                    const dot = document.createElement('span');
+                    dot.className = 'absolute top-0.5 right-0.5 w-1 h-1 rounded-full ' + (isSelected ? 'bg-slate-950/70' : 'bg-emerald-500');
                     btn.appendChild(dot);
                 }
 
@@ -1921,7 +2798,8 @@
                 return;
             }
             monthKeys.forEach((key) => {
-                const isActive = !isTemplateMode && key === activeDate;
+                const isActive = editorDoc === 'note' && key === activeDate;
+                const dayBirthdays = getBirthdaysForDate(key, bMap);
                 const row = document.createElement('button');
                 row.type = 'button';
                 row.className = 'w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between gap-2 ' + (
@@ -1937,12 +2815,23 @@
                 label.className = 'text-xs capitalize truncate';
                 label.textContent = formatSidebarDate(key);
                 row.appendChild(label);
+
+                const right = document.createElement('span');
+                right.className = 'flex items-center gap-1 flex-shrink-0';
+                if (dayBirthdays.length > 0) {
+                    const cakeBadge = document.createElement('span');
+                    cakeBadge.title = `Anniversaire : ${dayBirthdays.join(', ')}`;
+                    cakeBadge.className = 'inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-400/25 text-amber-700 dark:text-amber-300';
+                    cakeBadge.innerHTML = '<i class="ph-fill ph-cake text-[11px]"></i>';
+                    right.appendChild(cakeBadge);
+                }
                 if (key === todayKey) {
                     const badge = document.createElement('span');
-                    badge.className = 'luna-tag !text-[9px] !py-0 !px-1.5 flex-shrink-0 !m-0';
+                    badge.className = 'luna-tag !text-[9px] !py-0 !px-1.5 !m-0';
                     badge.textContent = 'Jour';
-                    row.appendChild(badge);
+                    right.appendChild(badge);
                 }
+                if (right.childNodes.length > 0) row.appendChild(right);
                 monthNotesEl.appendChild(row);
             });
         }
