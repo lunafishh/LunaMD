@@ -156,8 +156,104 @@ body {
   100% { transform: translate3d(-4vw, 5vh, 0) scale(0.95); }
 }
 
+/* Animations légères de navigation et de transitions */
+@keyframes lunaFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lunaSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lunaSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lunaPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lunaModalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes lunaFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.anim-fade-up {
+  animation: lunaFadeUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-slide-next {
+  animation: lunaSlideFromRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-slide-prev {
+  animation: lunaSlideFromLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-page-enter {
+  animation: lunaPageEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-panel-enter {
+  animation: lunaFadeUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-modal-in {
+  animation: lunaModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-fade-in {
+  animation: lunaFadeIn 0.18s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ambient-orb {
+  .ambient-orb,
+  .anim-fade-up,
+  .anim-slide-next,
+  .anim-slide-prev,
+  .anim-page-enter,
+  .anim-panel-enter,
+  .anim-modal-in,
+  .anim-fade-in {
     animation: none;
   }
 }

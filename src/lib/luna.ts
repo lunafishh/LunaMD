@@ -888,7 +888,8 @@ export function renderMarkdownSafe(body: string): string {
   }
 }
 
-export function highlightInlineTags(rootEl: HTMLElement): void {
+export function highlightInlineTags(rootEl: HTMLElement, options?: { hide?: boolean }): void {
+  const hide = Boolean(options?.hide);
   const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   let current: Node | null;
@@ -903,6 +904,17 @@ export function highlightInlineTags(rootEl: HTMLElement): void {
   const tagRegex = /(^|[\s(])#([a-zA-ZÀ-ÿ0-9_-]+)/g;
   nodes.forEach((textNode) => {
     const text = textNode.nodeValue || '';
+    if (hide) {
+      const cleaned = text
+        .replace(tagRegex, (_m, prefix: string) => (prefix === '(' ? '(' : ' '))
+        .replace(/\(\s*\)/g, '')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/[ \t]+([.,;:!?])/g, '$1')
+        .replace(/,[ \t]*([.!?])/g, '$1')
+        .trimEnd();
+      textNode.nodeValue = text.startsWith(' ') && cleaned ? ` ${cleaned.trimStart()}` : cleaned.trimStart();
+      return;
+    }
     const frag = document.createDocumentFragment();
     let lastIndex = 0;
     let match: RegExpExecArray | null;

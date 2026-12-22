@@ -132,6 +132,9 @@ export default function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const navDirRef = useRef<'next' | 'prev' | 'fade'>('fade');
+  const prevActiveDateRef = useRef(activeDate);
+
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const bodyContainerRef = useRef<HTMLDivElement | null>(null);
   const toastIdRef = useRef(1);
@@ -219,6 +222,11 @@ export default function App() {
   // Navigation
   const openDate = useCallback(
     (dateKey: string) => {
+      const prevKey = prevActiveDateRef.current;
+      if (dateKey > prevKey) navDirRef.current = 'next';
+      else if (dateKey < prevKey) navDirRef.current = 'prev';
+      else navDirRef.current = 'fade';
+      prevActiveDateRef.current = dateKey;
       setEditorDoc('note');
       setActiveDate(dateKey);
       persistState((prev) => {
@@ -1044,7 +1052,7 @@ export default function App() {
     if (editorDoc === 'note') {
       enhanceBirthdayCallouts(container);
     }
-    highlightInlineTags(container);
+    highlightInlineTags(container, { hide: editorDoc !== 'template' });
 
     let taskIdx = 0;
     container.querySelectorAll('li').forEach((li) => {
@@ -1083,9 +1091,17 @@ export default function App() {
 
   const todayKey = getTodayKey();
   const notesCount = useMemo(() => Object.keys(state.notes).length, [state.notes]);
-  const propEntries = Object.entries(yamlProps);
+  const propEntries = Object.entries(yamlProps).filter(
+    ([key]) => editorDoc === 'template' || key.toLowerCase() !== 'tags'
+  );
   const bgOpacity = state.backgroundMeta?.opacity ?? 0.35;
   const bgBlur = state.backgroundMeta?.blur ?? 2;
+  const contentAnimClass =
+    navDirRef.current === 'next'
+      ? 'anim-slide-next'
+      : navDirRef.current === 'prev'
+        ? 'anim-slide-prev'
+        : 'anim-fade-up';
 
   return (
     <div className="h-full w-full flex overflow-hidden relative text-slate-900 dark:text-slate-100">
@@ -1117,7 +1133,7 @@ export default function App() {
       {drawerOpen && (
         <div
           onClick={() => setDrawerOpen(false)}
-          className="fixed inset-0 bg-black/45 backdrop-blur-[3px] z-30 md:hidden"
+          className="anim-fade-in fixed inset-0 bg-black/45 backdrop-blur-[3px] z-30 md:hidden"
         />
       )}
 
@@ -1183,31 +1199,33 @@ export default function App() {
           </div>
         </div>
 
-        {sidebarTab === 'calendar' ? (
-          <SidebarCalendar
-            activeDate={activeDate}
-            isNoteDoc={editorDoc === 'note'}
-            notes={state.notes}
-            birthdaysMap={birthdaysMap}
-            onSelectDate={(key) => {
-              openDate(key);
-              setDrawerOpen(false);
-            }}
-            onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
-          />
-        ) : (
-          <SidebarTasks
-            notes={state.notes}
-            activeDate={activeDate}
-            isNoteDoc={editorDoc === 'note'}
-            onSelectDate={(key) => {
-              openDate(key);
-              setDrawerOpen(false);
-            }}
-            onToggleTask={handleToggleTaskForDate}
-            onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
-          />
-        )}
+        <div key={sidebarTab} className="anim-panel-enter flex-1 flex flex-col min-h-0">
+          {sidebarTab === 'calendar' ? (
+            <SidebarCalendar
+              activeDate={activeDate}
+              isNoteDoc={editorDoc === 'note'}
+              notes={state.notes}
+              birthdaysMap={birthdaysMap}
+              onSelectDate={(key) => {
+                openDate(key);
+                setDrawerOpen(false);
+              }}
+              onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
+            />
+          ) : (
+            <SidebarTasks
+              notes={state.notes}
+              activeDate={activeDate}
+              isNoteDoc={editorDoc === 'note'}
+              onSelectDate={(key) => {
+                openDate(key);
+                setDrawerOpen(false);
+              }}
+              onToggleTask={handleToggleTaskForDate}
+              onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
+            />
+          )}
+        </div>
 
         {/* Pied de barre latérale minimal : uniquement la roue crantée */}
         <div className="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
@@ -1298,7 +1316,10 @@ export default function App() {
         <div className="flex-1 relative overflow-hidden">
           {!isEditing ? (
             <div className="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8 safe-scroll-pb">
-              <div className="max-w-2xl mx-auto pb-8">
+              <div
+                key={`read-${editorDoc}-${activeDate}`}
+                className={`${contentAnimClass} max-w-2xl mx-auto pb-8`}
+              >
                 <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">
                   {activeDisplayTitle}
                 </h1>
@@ -1344,7 +1365,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="relative w-full h-full">
+            <div key={`edit-${editorDoc}-${activeDate}`} className="anim-fade-up relative w-full h-full">
               <textarea
                 ref={editorRef}
                 id="md-editor"
@@ -1377,7 +1398,7 @@ export default function App() {
                 TEMPLATE_TAG_SUGGESTIONS.some((t) =>
                   t.slice(1).startsWith(tagAutocomplete.query)
                 ) && (
-                  <div className="glass-modal fixed sm:absolute bottom-24 sm:bottom-3 left-4 right-4 sm:left-10 sm:right-auto sm:max-w-md z-30 rounded-xl p-1.5 flex flex-wrap gap-1 shadow-lg">
+                  <div className="anim-modal-in glass-modal fixed sm:absolute bottom-24 sm:bottom-3 left-4 right-4 sm:left-10 sm:right-auto sm:max-w-md z-30 rounded-xl p-1.5 flex flex-wrap gap-1 shadow-lg">
                     {TEMPLATE_TAG_SUGGESTIONS.filter((t) =>
                       t.slice(1).startsWith(tagAutocomplete.query)
                     ).map((tag) => (
@@ -1524,9 +1545,9 @@ export default function App() {
         >
           <div
             onClick={() => setPendingDeleteDate(null)}
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="anim-fade-in absolute inset-0 bg-black/50 backdrop-blur-sm"
           />
-          <div className="glass-modal relative w-full max-w-sm rounded-2xl p-5 space-y-4 text-slate-900 dark:text-slate-100">
+          <div className="anim-modal-in glass-modal relative w-full max-w-sm rounded-2xl p-5 space-y-4 text-slate-900 dark:text-slate-100">
             <div className="space-y-1.5">
               <h3 id="delete-note-title" className="font-display font-bold text-base tracking-tight">
                 Supprimer cette note ?
@@ -1561,7 +1582,7 @@ export default function App() {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="glass-toast px-4 py-2 rounded-xl text-xs font-semibold text-center"
+            className="anim-fade-up glass-toast px-4 py-2 rounded-xl text-xs font-semibold text-center"
           >
             {toast.message}
           </div>

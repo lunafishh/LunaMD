@@ -145,7 +145,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#F3F6FA]/[0.97] dark:bg-[#0B0F17]/[0.97] backdrop-blur-xl text-slate-900 dark:text-slate-100"
+      className="anim-page-enter fixed inset-0 z-50 flex flex-col bg-[#F3F6FA]/[0.97] dark:bg-[#0B0F17]/[0.97] backdrop-blur-xl text-slate-900 dark:text-slate-100"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
@@ -197,7 +197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       {/* Contenu de l'onglet actif */}
       <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 safe-scroll-pb">
-        <div className="w-full max-w-2xl mx-auto space-y-6 pb-10">
+        <div key={activeTab} className="anim-panel-enter w-full max-w-2xl mx-auto space-y-6 pb-8">
           {activeTab === 'general' && (
             <>
               <PWAInstallButton />
@@ -724,6 +724,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           )}
+
+          <footer className="pt-4 pb-2 text-center text-[11px] font-medium text-slate-400 dark:text-slate-500 tracking-wide select-none">
+            v0.1 • made by lunafish
+          </footer>
         </div>
       </div>
     </div>
