@@ -12,7 +12,9 @@ import {
   List,
   Menu,
   Moon,
+  NotebookPen,
   Pencil,
+  Plus,
   Settings,
   Sun,
   Tag,
@@ -26,12 +28,14 @@ import {
   buildNotesZipBlob,
   countBirthdays,
   createDefaultBirthdaysTemplate,
+  createFreeNoteId,
   defaultTemplate,
   enhanceBirthdayCallouts,
   extractTasksFromMarkdown,
   formatDateKey,
   formatShortFR,
   getBirthdaysForDate,
+  getFreeNoteFilename,
   getTodayKey,
   highlightInlineTags,
   isBirthdaysFilename,
@@ -45,6 +49,8 @@ import {
   saveLunaState,
   syncBirthdayBlockInMarkdown,
   toggleCheckboxInMarkdown,
+  type FreeNoteColorId,
+  type FreeNoteRecord,
   type LunaState,
   type NoteRecord,
   type NotificationSettings,
@@ -63,8 +69,10 @@ import {
   loadBackgroundBlob,
   saveBackgroundBlob,
 } from './lib/backgroundStore';
+import { FreeNoteStylePicker } from './components/FreeNoteStylePicker';
 import { SettingsModal, type BackupImportMode } from './components/SettingsModal';
 import { SidebarCalendar } from './components/SidebarCalendar';
+import { SidebarFreeNotes } from './components/SidebarFreeNotes';
 import { SidebarTasks } from './components/SidebarTasks';
 
 interface ToastItem {
@@ -73,6 +81,14 @@ interface ToastItem {
 }
 
 type EditorDocType = 'note' | 'template' | 'birthdays';
+type WorkspaceMode = 'journal' | 'notes';
+
+function getLatestFreeNoteId(freeNotes: Record<string, FreeNoteRecord>): string | null {
+  const list = Object.values(freeNotes);
+  if (list.length === 0) return null;
+  list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return list[0].id;
+}
 
 export default function App() {
   const [state, setState] = useState<LunaState>(() => {
@@ -110,6 +126,14 @@ export default function App() {
     const paramDate = params.get('date');
     return paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : getTodayKey();
   });
+
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('journal');
+  const [activeFreeNoteId, setActiveFreeNoteId] = useState<string | null>(() =>
+    getLatestFreeNoteId(state.freeNotes)
+  );
+  const [pendingDeleteFreeNoteId, setPendingDeleteFreeNoteId] = useState<string | null>(null);
+  const [editingFreeNoteTitle, setEditingFreeNoteTitle] = useState(false);
+  const [freeNoteTitleDraft, setFreeNoteTitleDraft] = useState('');
 
   const [isEditing, setIsEditing] = useState(false);
   const [editorDoc, setEditorDoc] = useState<EditorDocType>('note');
@@ -227,6 +251,8 @@ export default function App() {
       else if (dateKey < prevKey) navDirRef.current = 'prev';
       else navDirRef.current = 'fade';
       prevActiveDateRef.current = dateKey;
+      setWorkspaceMode('journal');
+      setEditingFreeNoteTitle(false);
       setEditorDoc('note');
       setActiveDate(dateKey);
       persistState((prev) => {
@@ -279,8 +305,136 @@ export default function App() {
     [activeDate, openDate]
   );
 
+  const handleToggleNotesWorkspace = useCallback(() => {
+    navDirRef.current = 'fade';
+    setEditingFreeNoteTitle(false);
+    setTagAutocomplete(null);
+    if (workspaceMode === 'notes') {
+      setWorkspaceMode('journal');
+      return;
+    }
+    const curFree = stateRef.current.freeNotes;
+    if (!activeFreeNoteId || !curFree[activeFreeNoteId]) {
+      setActiveFreeNoteId(getLatestFreeNoteId(curFree));
+    }
+    setWorkspaceMode('notes');
+  }, [activeFreeNoteId, workspaceMode]);
+
+  const handleSelectFreeNote = useCallback((id: string) => {
+    navDirRef.current = 'fade';
+    setWorkspaceMode('notes');
+    setActiveFreeNoteId(id);
+    setEditingFreeNoteTitle(false);
+    setTagAutocomplete(null);
+    setDrawerOpen(false);
+  }, []);
+
+  const handleCreateFreeNote = useCallback(() => {
+    const id = createFreeNoteId();
+    const now = new Date().toISOString();
+    const newNote: FreeNoteRecord = {
+      id,
+      title: 'Nouvelle note',
+      content: '# Nouvelle note\n\n',
+      createdAt: now,
+      updatedAt: now,
+    };
+    persistState((prev) => ({
+      ...prev,
+      freeNotes: {
+        ...prev.freeNotes,
+        [id]: newNote,
+      },
+    }));
+    navDirRef.current = 'fade';
+    setWorkspaceMode('notes');
+    setActiveFreeNoteId(id);
+    setEditingFreeNoteTitle(false);
+    setTagAutocomplete(null);
+    setIsEditing(true);
+    setDrawerOpen(false);
+    window.requestAnimationFrame(() => editorRef.current?.focus());
+  }, [persistState]);
+
+  const handleRenameFreeNote = useCallback(
+    (id: string, newTitle: string) => {
+      const cleaned = newTitle.trim() || 'Nouvelle note';
+      setEditingFreeNoteTitle(false);
+      persistState((prev) => {
+        const existing = prev.freeNotes[id];
+        if (!existing || existing.title === cleaned) return prev;
+        return {
+          ...prev,
+          freeNotes: {
+            ...prev.freeNotes,
+            [id]: {
+              ...existing,
+              title: cleaned,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+    },
+    [persistState]
+  );
+
+  const handleUpdateFreeNoteStyle = useCallback(
+    (id: string, patch: { icon?: string | null; color?: FreeNoteColorId | null }) => {
+      persistState((prev) => {
+        const existing = prev.freeNotes[id];
+        if (!existing) return prev;
+        const next: FreeNoteRecord = { ...existing, updatedAt: new Date().toISOString() };
+        if ('icon' in patch) {
+          if (patch.icon) next.icon = patch.icon;
+          else delete next.icon;
+        }
+        if ('color' in patch) {
+          if (patch.color && patch.color !== 'default') next.color = patch.color;
+          else delete next.color;
+        }
+        return {
+          ...prev,
+          freeNotes: {
+            ...prev.freeNotes,
+            [id]: next,
+          },
+        };
+      });
+    },
+    [persistState]
+  );
+
+  const handleDeleteFreeNote = useCallback(
+    (id: string) => {
+      const currentFreeNotes = stateRef.current.freeNotes;
+      const targetTitle = currentFreeNotes[id]?.title || 'Note';
+      const remaining = { ...currentFreeNotes };
+      delete remaining[id];
+      const nextId = id === activeFreeNoteId ? getLatestFreeNoteId(remaining) : activeFreeNoteId;
+
+      setPendingDeleteFreeNoteId(null);
+      setEditingFreeNoteTitle(false);
+      persistState((prev) => {
+        if (!prev.freeNotes[id]) return prev;
+        const nextFreeNotes = { ...prev.freeNotes };
+        delete nextFreeNotes[id];
+        return { ...prev, freeNotes: nextFreeNotes };
+      });
+      if (id === activeFreeNoteId) {
+        setActiveFreeNoteId(nextId);
+        if (!nextId) setIsEditing(false);
+      }
+      showToast(`Note « ${targetTitle} » supprimée`);
+    },
+    [activeFreeNoteId, persistState, showToast]
+  );
+
   // Toggle Lecture / Édition
   const toggleMode = useCallback(() => {
+    if (workspaceMode === 'notes' && (!activeFreeNoteId || !stateRef.current.freeNotes[activeFreeNoteId])) {
+      return;
+    }
     setIsEditing((prev) => {
       const next = !prev;
       if (next) {
@@ -288,7 +442,7 @@ export default function App() {
       }
       return next;
     });
-  }, []);
+  }, [activeFreeNoteId, workspaceMode]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -306,14 +460,16 @@ export default function App() {
         setSaveLabel('Sauvegardé');
         showToast('Sauvegardé localement');
       } else if (e.key === 'Escape') {
-        if (pendingDeleteDate) setPendingDeleteDate(null);
+        if (pendingDeleteFreeNoteId) setPendingDeleteFreeNoteId(null);
+        else if (pendingDeleteDate) setPendingDeleteDate(null);
+        else if (editingFreeNoteTitle) setEditingFreeNoteTitle(false);
         else if (settingsOpen) setSettingsOpen(false);
         else setDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingDeleteDate, settingsOpen, showToast, toggleMode]);
+  }, [editingFreeNoteTitle, pendingDeleteDate, pendingDeleteFreeNoteId, settingsOpen, showToast, toggleMode]);
 
   // Notifications locales Chrome Android (PWA)
   const checkScheduledNotifications = useCallback(async () => {
@@ -526,6 +682,27 @@ export default function App() {
   );
 
   const handleEditorChange = (val: string) => {
+    if (workspaceMode === 'notes') {
+      setTagAutocomplete(null);
+      if (!activeFreeNoteId) return;
+      persistState((prev) => {
+        const existing = prev.freeNotes[activeFreeNoteId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          freeNotes: {
+            ...prev.freeNotes,
+            [activeFreeNoteId]: {
+              ...existing,
+              content: val,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+      setSaveLabel('Sauvegardé');
+      return;
+    }
     if (editorDoc === 'template') {
       persistState((prev) => ({
         ...prev,
@@ -573,6 +750,25 @@ export default function App() {
 
   const handleToggleTask = useCallback(
     (taskIndex: number) => {
+      if (workspaceMode === 'notes') {
+        if (!activeFreeNoteId) return;
+        persistState((prev) => {
+          const existing = prev.freeNotes[activeFreeNoteId];
+          if (!existing) return prev;
+          return {
+            ...prev,
+            freeNotes: {
+              ...prev.freeNotes,
+              [activeFreeNoteId]: {
+                ...existing,
+                content: toggleCheckboxInMarkdown(existing.content || '', taskIndex),
+                updatedAt: new Date().toISOString(),
+              },
+            },
+          };
+        });
+        return;
+      }
       if (editorDoc === 'template') {
         persistState((prev) => ({
           ...prev,
@@ -598,7 +794,7 @@ export default function App() {
         };
       });
     },
-    [activeDate, editorDoc, persistState]
+    [activeDate, activeFreeNoteId, editorDoc, persistState, workspaceMode]
   );
 
   const handleToggleTaskForDate = useCallback(
@@ -688,6 +884,7 @@ export default function App() {
         persistState((prev) => ({
           ...prev,
           notes: nextNotes,
+          ...(parsed.freeNotes !== undefined ? { freeNotes: { ...parsed.freeNotes } } : {}),
           template: nextTemplate,
           templateName: nextTemplateName,
           ...(parsed.templateUpdatedAt
@@ -699,9 +896,17 @@ export default function App() {
             : {}),
           ...(restoredBgMeta ? { backgroundMeta: restoredBgMeta } : {}),
         }));
+        if (parsed.freeNotes !== undefined) {
+          setActiveFreeNoteId(getLatestFreeNoteId(parsed.freeNotes));
+        }
         setEditorDoc('note');
         setActiveDate(nextActive);
-        showToast(`Sauvegarde restaurée (${appliedCount} note(s))`);
+        const freeCount = parsed.freeNotes ? Object.keys(parsed.freeNotes).length : 0;
+        showToast(
+          freeCount > 0
+            ? `Sauvegarde restaurée (${appliedCount} note(s), ${freeCount} libre(s))`
+            : `Sauvegarde restaurée (${appliedCount} note(s))`
+        );
         return;
       }
 
@@ -759,9 +964,31 @@ export default function App() {
           }
         }
 
+        const nextFreeNotes: Record<string, FreeNoteRecord> = { ...prev.freeNotes };
+        if (parsed.freeNotes) {
+          for (const [id, incoming] of Object.entries(parsed.freeNotes)) {
+            const existing = nextFreeNotes[id];
+            if (!existing) {
+              nextFreeNotes[id] = incoming;
+              appliedCount++;
+            } else {
+              const incomingMs = new Date(incoming.updatedAt).getTime();
+              const existingMs = new Date(existing.updatedAt).getTime();
+              if (
+                !Number.isNaN(incomingMs) &&
+                (Number.isNaN(existingMs) || incomingMs > existingMs)
+              ) {
+                nextFreeNotes[id] = incoming;
+                appliedCount++;
+              }
+            }
+          }
+        }
+
         return {
           ...prev,
           notes: nextNotes,
+          freeNotes: nextFreeNotes,
           template: nextTemplate,
           templateName: nextTemplateName,
           ...(nextTemplateUpdatedAt ? { templateUpdatedAt: nextTemplateUpdatedAt } : {}),
@@ -786,7 +1013,10 @@ export default function App() {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     const updates: Record<string, NoteRecord> = {};
+    const freeUpdates: Record<string, FreeNoteRecord> = {};
     const touched: string[] = [];
+    let importedFreeCount = 0;
+    let firstFreeId: string | null = null;
     let importedTemplate: { name: string; content: string } | null = null;
     let importedBirthdays: string | null = null;
 
@@ -801,19 +1031,29 @@ export default function App() {
         continue;
       }
       const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
-      const dateKey = match ? match[1] : activeDate;
-      const existing = stateRef.current.notes[dateKey];
-      updates[dateKey] = {
-        ...existing,
-        content: text,
-        updatedAt: new Date().toISOString(),
-      };
-      touched.push(dateKey);
+      if (match) {
+        const dateKey = match[1];
+        const existing = stateRef.current.notes[dateKey];
+        updates[dateKey] = {
+          ...existing,
+          content: text,
+          updatedAt: new Date().toISOString(),
+        };
+        touched.push(dateKey);
+      } else {
+        const title = file.name.replace(/\.(md|markdown|txt)$/i, '').trim() || 'Note importée';
+        const id = createFreeNoteId();
+        const now = new Date().toISOString();
+        freeUpdates[id] = { id, title, content: text, createdAt: now, updatedAt: now };
+        if (!firstFreeId) firstFreeId = id;
+        importedFreeCount++;
+      }
     }
 
     persistState((prev) => ({
       ...prev,
       notes: { ...prev.notes, ...updates },
+      ...(importedFreeCount > 0 ? { freeNotes: { ...prev.freeNotes, ...freeUpdates } } : {}),
       ...(importedTemplate
         ? {
             templateName: importedTemplate.name,
@@ -828,11 +1068,16 @@ export default function App() {
           }
         : {}),
     }));
+    if (firstFreeId && touched.length === 0 && !importedTemplate && importedBirthdays === null) {
+      setActiveFreeNoteId(firstFreeId);
+    }
     e.target.value = '';
-    if (importedBirthdays !== null && !importedTemplate && touched.length === 0) {
+    if (importedBirthdays !== null && !importedTemplate && touched.length === 0 && importedFreeCount === 0) {
       showToast('Anniversaires importés');
-    } else if (importedTemplate && touched.length === 0) {
+    } else if (importedTemplate && touched.length === 0 && importedFreeCount === 0) {
       showToast(`Modèle « ${importedTemplate.name} » importé`);
+    } else if (importedFreeCount > 0 && touched.length === 0) {
+      showToast(`${importedFreeCount} note(s) libre(s) importée(s)`);
     } else {
       showToast(`${files.length} fichier(s) .md importé(s)`);
     }
@@ -921,15 +1166,19 @@ export default function App() {
       };
     }
 
-    const { blob, count, exportedAt } = buildNotesZipBlob(stateRef.current, bgInput);
+    const { blob, count, freeNotesCount, exportedAt } = buildNotesZipBlob(stateRef.current, bgInput);
     persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
     const filename = `lunamd-export-${getTodayKey()}.zip`;
     const file = new File([blob], filename, { type: 'application/zip' });
+    const toastMsg =
+      freeNotesCount > 0
+        ? `Export complet (.zip) — ${count} note(s), ${freeNotesCount} libre(s)`
+        : `Export complet (.zip) — ${count} note(s)`;
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: filename });
-        showToast(`Export complet (.zip) — ${count} note(s)`);
+        showToast(toastMsg);
         return;
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
@@ -942,7 +1191,7 @@ export default function App() {
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`Export complet (.zip) — ${count} note(s)`);
+    showToast(toastMsg);
   }, [persistState, showToast]);
 
   // Template & Birthdays handlers
@@ -955,6 +1204,8 @@ export default function App() {
         templateUpdatedAt: new Date().toISOString(),
       };
     });
+    setWorkspaceMode('journal');
+    setEditingFreeNoteTitle(false);
     setEditorDoc('template');
     setSettingsOpen(false);
     setDrawerOpen(false);
@@ -969,6 +1220,8 @@ export default function App() {
         birthdaysUpdatedAt: new Date().toISOString(),
       };
     });
+    setWorkspaceMode('journal');
+    setEditingFreeNoteTitle(false);
     setEditorDoc('birthdays');
     setIsEditing(true);
     setSettingsOpen(false);
@@ -996,6 +1249,8 @@ export default function App() {
         },
       };
     });
+    setWorkspaceMode('journal');
+    setEditingFreeNoteTitle(false);
     setEditorDoc('note');
     setSettingsOpen(false);
     showToast(`Modèle appliqué à ${activeDate}`);
@@ -1017,25 +1272,40 @@ export default function App() {
   );
 
   // Reading view content parsing & DOM enhancement
+  const activeFreeNote =
+    workspaceMode === 'notes' && activeFreeNoteId ? state.freeNotes[activeFreeNoteId] ?? null : null;
   const activeTemplateName = state.templateName || DEFAULT_TEMPLATE_NAME;
   const activeHeaderName =
-    editorDoc === 'template'
-      ? activeTemplateName
-      : editorDoc === 'birthdays'
-        ? DEFAULT_BIRTHDAYS_NAME
-        : `${activeDate}.md`;
+    workspaceMode === 'notes'
+      ? activeFreeNote
+        ? getFreeNoteFilename(activeFreeNote.title)
+        : 'Prise de notes'
+      : editorDoc === 'template'
+        ? activeTemplateName
+        : editorDoc === 'birthdays'
+          ? DEFAULT_BIRTHDAYS_NAME
+          : `${activeDate}.md`;
   const activeDisplayTitle =
-    editorDoc === 'template'
-      ? activeTemplateName
-      : editorDoc === 'birthdays'
-        ? DEFAULT_BIRTHDAYS_NAME
-        : activeDate;
+    workspaceMode === 'notes'
+      ? activeFreeNote?.title || 'Prise de notes'
+      : editorDoc === 'template'
+        ? activeTemplateName
+        : editorDoc === 'birthdays'
+          ? DEFAULT_BIRTHDAYS_NAME
+          : activeDate;
   const activeNoteContent =
-    editorDoc === 'template'
-      ? state.template || ''
-      : editorDoc === 'birthdays'
-        ? state.birthdays || ''
-        : state.notes[activeDate]?.content || '';
+    workspaceMode === 'notes'
+      ? activeFreeNote?.content || ''
+      : editorDoc === 'template'
+        ? state.template || ''
+        : editorDoc === 'birthdays'
+          ? state.birthdays || ''
+          : state.notes[activeDate]?.content || '';
+  const showTagsInReadMode = workspaceMode === 'journal' && editorDoc === 'template';
+  const activeViewKey =
+    workspaceMode === 'notes'
+      ? `free-${activeFreeNote?.id || 'empty'}`
+      : `${editorDoc}-${activeDate}`;
 
   const { props: yamlProps, body: markdownBody } = useMemo(
     () => parseFrontmatter(activeNoteContent),
@@ -1045,14 +1315,15 @@ export default function App() {
 
   useEffect(() => {
     if (isEditing) return;
+    if (workspaceMode === 'notes' && !activeFreeNote) return;
     const container = bodyContainerRef.current;
     if (!container) return;
 
     container.innerHTML = renderedHtml;
-    if (editorDoc === 'note') {
+    if (workspaceMode === 'journal' && editorDoc === 'note') {
       enhanceBirthdayCallouts(container);
     }
-    highlightInlineTags(container, { hide: editorDoc !== 'template' });
+    highlightInlineTags(container, { hide: !showTagsInReadMode });
 
     let taskIdx = 0;
     container.querySelectorAll('li').forEach((li) => {
@@ -1087,12 +1358,13 @@ export default function App() {
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
     });
-  }, [editorDoc, handleToggleTask, isEditing, renderedHtml]);
+  }, [activeFreeNote, editorDoc, handleToggleTask, isEditing, renderedHtml, showTagsInReadMode, workspaceMode]);
 
   const todayKey = getTodayKey();
   const notesCount = useMemo(() => Object.keys(state.notes).length, [state.notes]);
+  const freeNotesCount = useMemo(() => Object.keys(state.freeNotes).length, [state.freeNotes]);
   const propEntries = Object.entries(yamlProps).filter(
-    ([key]) => editorDoc === 'template' || key.toLowerCase() !== 'tags'
+    ([key]) => showTagsInReadMode || key.toLowerCase() !== 'tags'
   );
   const bgOpacity = state.backgroundMeta?.opacity ?? 0.35;
   const bgBlur = state.backgroundMeta?.blur ?? 2;
@@ -1169,63 +1441,77 @@ export default function App() {
           </div>
         </div>
 
-        {/* Sélecteur Calendrier / Tâches */}
-        <div className="px-3 pb-2.5">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('calendar')}
-              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                sidebarTab === 'calendar'
-                  ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              <CalendarDays className="w-3.5 h-3.5" />
-              <span>Calendrier</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('tasks')}
-              className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                sidebarTab === 'tasks'
-                  ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              <CheckSquare className="w-3.5 h-3.5" />
-              <span>Tâches</span>
-            </button>
+        {workspaceMode === 'notes' ? (
+          <div key="workspace-notes" className="anim-panel-enter flex-1 flex flex-col min-h-0">
+            <SidebarFreeNotes
+              freeNotes={state.freeNotes}
+              activeFreeNoteId={activeFreeNoteId}
+              onSelectNote={handleSelectFreeNote}
+              onCreateNote={handleCreateFreeNote}
+              onRequestDeleteNote={(id) => setPendingDeleteFreeNoteId(id)}
+            />
           </div>
-        </div>
+        ) : (
+          <div key="workspace-journal" className="anim-panel-enter flex-1 flex flex-col min-h-0">
+            {/* Sélecteur Calendrier / Tâches */}
+            <div className="px-3 pb-2.5">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.045] dark:bg-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('calendar')}
+                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    sidebarTab === 'calendar'
+                      ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <CalendarDays className="w-3.5 h-3.5" />
+                  <span>Calendrier</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarTab('tasks')}
+                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    sidebarTab === 'tasks'
+                      ? 'bg-white dark:bg-white/15 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <CheckSquare className="w-3.5 h-3.5" />
+                  <span>Tâches</span>
+                </button>
+              </div>
+            </div>
 
-        <div key={sidebarTab} className="anim-panel-enter flex-1 flex flex-col min-h-0">
-          {sidebarTab === 'calendar' ? (
-            <SidebarCalendar
-              activeDate={activeDate}
-              isNoteDoc={editorDoc === 'note'}
-              notes={state.notes}
-              birthdaysMap={birthdaysMap}
-              onSelectDate={(key) => {
-                openDate(key);
-                setDrawerOpen(false);
-              }}
-              onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
-            />
-          ) : (
-            <SidebarTasks
-              notes={state.notes}
-              activeDate={activeDate}
-              isNoteDoc={editorDoc === 'note'}
-              onSelectDate={(key) => {
-                openDate(key);
-                setDrawerOpen(false);
-              }}
-              onToggleTask={handleToggleTaskForDate}
-              onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
-            />
-          )}
-        </div>
+            <div key={sidebarTab} className="anim-panel-enter flex-1 flex flex-col min-h-0">
+              {sidebarTab === 'calendar' ? (
+                <SidebarCalendar
+                  activeDate={activeDate}
+                  isNoteDoc={editorDoc === 'note'}
+                  notes={state.notes}
+                  birthdaysMap={birthdaysMap}
+                  onSelectDate={(key) => {
+                    openDate(key);
+                    setDrawerOpen(false);
+                  }}
+                  onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
+                />
+              ) : (
+                <SidebarTasks
+                  notes={state.notes}
+                  activeDate={activeDate}
+                  isNoteDoc={editorDoc === 'note'}
+                  onSelectDate={(key) => {
+                    openDate(key);
+                    setDrawerOpen(false);
+                  }}
+                  onToggleTask={handleToggleTaskForDate}
+                  onRequestDeleteNote={(key) => setPendingDeleteDate(key)}
+                />
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Pied de barre latérale minimal : uniquement la roue crantée */}
         <div className="p-2.5 border-t border-black/[0.07] dark:border-white/[0.09]">
@@ -1246,9 +1532,9 @@ export default function App() {
 
       {/* Espace principal */}
       <main className="relative z-10 flex-1 flex flex-col overflow-hidden">
-        {/* Barre supérieure glassmorphique (s'étend sous la barre de statut mobile) */}
-        <header className="glass-header safe-header-pad flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 min-w-0">
+        {/* Contrôles supérieurs flottants sans barre */}
+        <header className="safe-header-pad relative z-20 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -1257,43 +1543,112 @@ export default function App() {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <button
-              type="button"
-              onClick={() => shiftDay(-1)}
-              title="Jour précédent"
-              aria-label="Jour précédent"
-              className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition flex-shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={goToToday}
-              className="px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition min-w-0"
-            >
-              <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                {activeHeaderName}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => shiftDay(1)}
-              title="Jour suivant"
-              aria-label="Jour suivant"
-              className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition flex-shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            {workspaceMode === 'notes' ? (
+              activeFreeNote ? (
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <FreeNoteStylePicker
+                    icon={activeFreeNote.icon}
+                    color={activeFreeNote.color}
+                    onChangeIcon={(icon) =>
+                      handleUpdateFreeNoteStyle(activeFreeNote.id, { icon: icon ?? null })
+                    }
+                    onChangeColor={(color) =>
+                      handleUpdateFreeNoteStyle(activeFreeNote.id, { color: color ?? null })
+                    }
+                  />
+                  {editingFreeNoteTitle ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleRenameFreeNote(activeFreeNote.id, freeNoteTitleDraft);
+                      }}
+                      className="flex items-center gap-1.5 min-w-0 flex-1 max-w-xs"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={freeNoteTitleDraft}
+                        onChange={(e) => setFreeNoteTitleDraft(e.target.value)}
+                        onBlur={() => handleRenameFreeNote(activeFreeNote.id, freeNoteTitleDraft)}
+                        aria-label="Renommer la note"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/75 dark:bg-black/30 border border-emerald-500/60 outline-none"
+                      />
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFreeNoteTitleDraft(activeFreeNote.title);
+                        setEditingFreeNoteTitle(true);
+                      }}
+                      title="Cliquer pour renommer la note"
+                      className="px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition min-w-0 flex items-center gap-1.5"
+                    >
+                      <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                        {activeHeaderName}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <span className="px-2 py-1.5 font-display text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                  Prise de notes
+                </span>
+              )
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => shiftDay(-1)}
+                  title="Jour précédent"
+                  aria-label="Jour précédent"
+                  className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition flex-shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={goToToday}
+                  className="px-2 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition min-w-0"
+                >
+                  <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                    {activeHeaderName}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shiftDay(1)}
+                  title="Jour suivant"
+                  aria-label="Jour suivant"
+                  className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition flex-shrink-0"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleNotesWorkspace}
+              title={workspaceMode === 'notes' ? 'Revenir au journal' : 'Prise de notes'}
+              aria-label={workspaceMode === 'notes' ? 'Revenir au journal' : 'Prise de notes'}
+              className={`w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95 ${
+                workspaceMode === 'notes'
+                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                  : 'glass-chip-btn text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+              }`}
+            >
+              <NotebookPen className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={goToToday}
               title={`Aujourd'hui (${formatShortFR(todayKey)})`}
               aria-label="Aller à aujourd'hui"
               className={`w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95 ${
-                editorDoc === 'note' && activeDate === todayKey
+                workspaceMode === 'journal' && editorDoc === 'note' && activeDate === todayKey
                   ? 'bg-emerald-500 text-slate-950 shadow-sm'
                   : 'glass-chip-btn text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
               }`}
@@ -1303,9 +1658,10 @@ export default function App() {
             <button
               type="button"
               onClick={toggleMode}
+              disabled={workspaceMode === 'notes' && !activeFreeNote}
               title={isEditing ? 'Passer en lecture (Cmd+E)' : 'Éditer la note (Cmd+E)'}
               aria-label={isEditing ? 'Passer en lecture' : 'Éditer la note'}
-              className="glass-chip-btn w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95"
+              className="glass-chip-btn w-9 h-9 flex items-center justify-center rounded-xl transition active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
             >
               {isEditing ? <BookOpen className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
             </button>
@@ -1314,15 +1670,56 @@ export default function App() {
 
         {/* Contenu */}
         <div className="flex-1 relative overflow-hidden">
-          {!isEditing ? (
+          {workspaceMode === 'notes' && !activeFreeNote ? (
+            <div className="anim-fade-up w-full h-full flex flex-col items-center justify-center px-6 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center">
+                <NotebookPen className="w-6 h-6 text-emerald-500" />
+              </div>
+              <div className="space-y-1 max-w-xs">
+                <h2 className="font-display font-bold text-lg tracking-tight">Aucune note libre</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Créez une note pour garder vos idées, listes ou brouillons hors du journal quotidien.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCreateFreeNote}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-sm active:scale-[0.98] transition"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Nouvelle note</span>
+              </button>
+            </div>
+          ) : !isEditing ? (
             <div className="w-full h-full overflow-y-auto px-5 sm:px-10 py-6 sm:py-8 safe-scroll-pb">
               <div
-                key={`read-${editorDoc}-${activeDate}`}
+                key={`read-${activeViewKey}`}
                 className={`${contentAnimClass} max-w-2xl mx-auto pb-8`}
               >
-                <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight mb-4 tabular-nums">
-                  {activeDisplayTitle}
-                </h1>
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight tabular-nums min-w-0 break-words flex items-center gap-2.5">
+                    {workspaceMode === 'notes' && activeFreeNote?.icon && (
+                      <span className="leading-none select-none flex-shrink-0" aria-hidden="true">
+                        {activeFreeNote.icon}
+                      </span>
+                    )}
+                    <span className="min-w-0 break-words">{activeDisplayTitle}</span>
+                  </h1>
+                  {workspaceMode === 'notes' && activeFreeNote && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFreeNoteTitleDraft(activeFreeNote.title);
+                        setEditingFreeNoteTitle(true);
+                      }}
+                      title="Renommer la note"
+                      aria-label="Renommer la note"
+                      className="mt-1 w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition flex-shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 {propEntries.length > 0 && (
                   <div className="luna-properties">
@@ -1365,35 +1762,42 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div key={`edit-${editorDoc}-${activeDate}`} className="anim-fade-up relative w-full h-full">
+            <div key={`edit-${activeViewKey}`} className="anim-fade-up relative w-full h-full">
               <textarea
                 ref={editorRef}
                 id="md-editor"
                 spellCheck
                 value={activeNoteContent}
                 onChange={(e) => handleEditorChange(e.target.value)}
-                onClick={() =>
-                  updateTagAutocomplete(
-                    editorRef.current?.value || '',
-                    editorRef.current?.selectionStart ?? null
-                  )
-                }
-                onKeyUp={() =>
-                  updateTagAutocomplete(
-                    editorRef.current?.value || '',
-                    editorRef.current?.selectionStart ?? null
-                  )
-                }
+                onClick={() => {
+                  if (workspaceMode === 'journal') {
+                    updateTagAutocomplete(
+                      editorRef.current?.value || '',
+                      editorRef.current?.selectionStart ?? null
+                    );
+                  }
+                }}
+                onKeyUp={() => {
+                  if (workspaceMode === 'journal') {
+                    updateTagAutocomplete(
+                      editorRef.current?.value || '',
+                      editorRef.current?.selectionStart ?? null
+                    );
+                  }
+                }}
                 placeholder={
-                  editorDoc === 'template'
-                    ? `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n`
-                    : editorDoc === 'birthdays'
-                      ? `Janvier:\n01: \n02: Marie, Paul\n`
-                      : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
+                  workspaceMode === 'notes'
+                    ? `# ${activeFreeNote?.title || 'Nouvelle note'}\n\nÉcrivez librement en Markdown…\n`
+                    : editorDoc === 'template'
+                      ? `---\ndate: {{date}}\ntags:\n  - daily\n---\n\n# {{date:dddd DD MMMM YYYY}}\n`
+                      : editorDoc === 'birthdays'
+                        ? `Janvier:\n01: \n02: Marie, Paul\n`
+                        : `---\ndate: ${activeDate}\ntags:\n  - daily\n---\n\n# ${activeDate}\n`
                 }
                 className="w-full h-full px-5 sm:px-10 py-6 bg-transparent font-mono text-[15px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400/50 overflow-y-auto"
               />
-              {editorDoc === 'template' &&
+              {workspaceMode === 'journal' &&
+                editorDoc === 'template' &&
                 tagAutocomplete &&
                 TEMPLATE_TAG_SUGGESTIONS.some((t) =>
                   t.slice(1).startsWith(tagAutocomplete.query)
@@ -1423,7 +1827,7 @@ export default function App() {
         </div>
 
         {/* Barre de proposition de tags dans le modèle */}
-        {isEditing && editorDoc === 'template' && (
+        {isEditing && workspaceMode === 'journal' && editorDoc === 'template' && (
           <div className="glass-toolbar px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto border-b border-black/[0.06] dark:border-white/[0.08]">
             <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex-shrink-0">
               Tags
@@ -1447,7 +1851,7 @@ export default function App() {
         )}
 
         {/* Toolbar d'édition glassmorphique */}
-        {isEditing && (
+        {isEditing && (workspaceMode === 'journal' || activeFreeNote) && (
           <footer className="glass-toolbar safe-toolbar-pad flex items-center justify-between gap-1 overflow-x-auto">
             <div className="flex items-center gap-1.5">
               <button
@@ -1509,6 +1913,7 @@ export default function App() {
         open={settingsOpen}
         darkMode={state.darkMode}
         notesCount={notesCount}
+        freeNotesCount={freeNotesCount}
         birthdaysCount={birthdaysCount}
         lastBackupAt={state.lastBackupAt}
         templateName={activeTemplateName}
@@ -1536,46 +1941,61 @@ export default function App() {
       />
 
       {/* Modale confirmation suppression de note */}
-      {pendingDeleteDate && (
-        <div
-          className="fixed inset-0 z-[55] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-note-title"
-        >
+      {(pendingDeleteDate || pendingDeleteFreeNoteId) && (() => {
+        const isFreeDelete = Boolean(pendingDeleteFreeNoteId);
+        const freeTarget = pendingDeleteFreeNoteId ? state.freeNotes[pendingDeleteFreeNoteId] : null;
+        const filenameLabel = isFreeDelete
+          ? getFreeNoteFilename(freeTarget?.title || 'note')
+          : `${pendingDeleteDate}.md`;
+        const closeModal = () => {
+          setPendingDeleteDate(null);
+          setPendingDeleteFreeNoteId(null);
+        };
+        const confirmDelete = () => {
+          if (pendingDeleteFreeNoteId) handleDeleteFreeNote(pendingDeleteFreeNoteId);
+          else if (pendingDeleteDate) handleDeleteNote(pendingDeleteDate);
+        };
+        return (
           <div
-            onClick={() => setPendingDeleteDate(null)}
-            className="anim-fade-in absolute inset-0 bg-black/50 backdrop-blur-sm"
-          />
-          <div className="anim-modal-in glass-modal relative w-full max-w-sm rounded-2xl p-5 space-y-4 text-slate-900 dark:text-slate-100">
-            <div className="space-y-1.5">
-              <h3 id="delete-note-title" className="font-display font-bold text-base tracking-tight">
-                Supprimer cette note ?
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Le fichier <code className="font-mono font-semibold">{pendingDeleteDate}.md</code>{' '}
-                sera supprimé définitivement de cet appareil.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setPendingDeleteDate(null)}
-                className="glass-chip-btn py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDeleteNote(pendingDeleteDate)}
-                className="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 active:scale-[0.98] transition"
-              >
-                Supprimer
-              </button>
+            className="fixed inset-0 z-[55] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-note-title"
+          >
+            <div
+              onClick={closeModal}
+              className="anim-fade-in absolute inset-0 bg-black/50 backdrop-blur-sm"
+            />
+            <div className="anim-modal-in glass-modal relative w-full max-w-sm rounded-2xl p-5 space-y-4 text-slate-900 dark:text-slate-100">
+              <div className="space-y-1.5">
+                <h3 id="delete-note-title" className="font-display font-bold text-base tracking-tight">
+                  Supprimer cette note ?
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Le fichier <code className="font-mono font-semibold">{filenameLabel}</code>{' '}
+                  sera supprimé définitivement de cet appareil.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="glass-chip-btn py-2.5 px-3 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 active:scale-[0.98] transition"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDelete}
+                  className="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 active:scale-[0.98] transition"
+                >
+                  Supprimer
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Toasts glassmorphiques */}
       <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm">

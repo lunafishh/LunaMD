@@ -27,6 +27,7 @@ interface SettingsModalProps {
   open: boolean;
   darkMode: boolean;
   notesCount: number;
+  freeNotesCount: number;
   birthdaysCount: number;
   lastBackupAt?: string;
   templateName: string;
@@ -65,6 +66,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   darkMode,
   notesCount,
+  freeNotesCount,
   birthdaysCount,
   lastBackupAt,
   templateName,
@@ -99,7 +101,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!open) return null;
 
   const formattedLastBackup = formatDateTimeFR(lastBackupAt);
-  const notesLabel = `${notesCount} note${notesCount > 1 ? 's' : ''} locale${notesCount > 1 ? 's' : ''}`;
+  const notesLabel =
+    freeNotesCount > 0
+      ? `${notesCount} note${notesCount > 1 ? 's' : ''} · ${freeNotesCount} libre${freeNotesCount > 1 ? 's' : ''}`
+      : `${notesCount} note${notesCount > 1 ? 's' : ''} locale${notesCount > 1 ? 's' : ''}`;
   const birthdaysLabel =
     birthdaysCount === 0
       ? 'Aucun enregistré'
@@ -315,7 +320,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p>
                   {formattedLastBackup
                     ? `Dernier export : ${formattedLastBackup}`
-                    : 'Tout exporter crée un .zip avec le JSON, le modèle, les anniversaires, le fond et vos notes .md classées par année.'}
+                    : 'Tout exporter crée un .zip avec le JSON, le modèle, les anniversaires, le fond, vos notes .md par année et le dossier prises-de-notes/.'}
                 </p>
               </div>
 
@@ -705,6 +710,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] space-y-1.5">
                 <p className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                  Prise de notes libre
+                </p>
+                <p>
+                  Le bouton carnet à gauche d’<strong>Aujourd’hui</strong> ouvre votre espace{' '}
+                  <strong>Prise de notes</strong> : vos notes libres s’affichent dans le panneau de
+                  gauche (créer, rechercher, renommer en cliquant sur le titre, appui long pour
+                  supprimer).
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-white/55 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] space-y-1.5">
+                <p className="font-display font-bold text-sm text-slate-900 dark:text-white">
                   Export complet (.zip) & raccourcis
                 </p>
                 <p>
@@ -712,8 +729,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <code className="font-mono">sauvegarde/</code>,{' '}
                   <code className="font-mono">modele/</code>,{' '}
                   <code className="font-mono">anniversaires/</code>,{' '}
-                  <code className="font-mono">fond-ecran/</code> et{' '}
-                  <code className="font-mono">notes/AAAA/</code>.
+                  <code className="font-mono">fond-ecran/</code>,{' '}
+                  <code className="font-mono">notes/AAAA/</code> et{' '}
+                  <code className="font-mono">prises-de-notes/</code>.
                 </p>
                 <p className="text-slate-500 dark:text-slate-400">
                   Raccourcis : <code className="font-mono">Cmd/Ctrl+E</code> Lire/Éditer ·{' '}
@@ -726,7 +744,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           <footer className="pt-4 pb-2 text-center text-[11px] font-medium text-slate-400 dark:text-slate-500 tracking-wide select-none">
-            v0.1 • made by lunafish
+            v0.2 • made by lunafish
           </footer>
         </div>
       </div>

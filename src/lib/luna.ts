@@ -20,8 +20,103 @@ export interface BackgroundMeta {
   updatedAt: string;
 }
 
+export type FreeNoteColorId = 'default' | 'emerald' | 'sky' | 'violet' | 'amber' | 'rose' | 'orange';
+export type FreeNoteSortOption = 'updated-desc' | 'updated-asc' | 'title-asc' | 'title-desc';
+
+export const FREE_NOTE_COLORS: Array<{
+  id: FreeNoteColorId;
+  label: string;
+  swatchClass: string;
+  cardClass: string;
+  cardActiveClass: string;
+}> = [
+  {
+    id: 'default',
+    label: 'Aucune',
+    swatchClass: 'bg-slate-200 dark:bg-slate-700 border border-slate-400/50',
+    cardClass: 'border border-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.06]',
+    cardActiveClass: 'glass-note-active',
+  },
+  {
+    id: 'emerald',
+    label: 'Émeraude',
+    swatchClass: 'bg-emerald-500',
+    cardClass:
+      'bg-emerald-500/[0.13] dark:bg-emerald-400/[0.14] border border-emerald-500/25 dark:border-emerald-400/25 hover:bg-emerald-500/[0.20] dark:hover:bg-emerald-400/[0.21]',
+    cardActiveClass:
+      'bg-emerald-500/[0.24] dark:bg-emerald-400/[0.26] border border-emerald-500/60 dark:border-emerald-400/65 shadow-sm',
+  },
+  {
+    id: 'sky',
+    label: 'Bleu',
+    swatchClass: 'bg-sky-500',
+    cardClass:
+      'bg-sky-500/[0.13] dark:bg-sky-400/[0.14] border border-sky-500/25 dark:border-sky-400/25 hover:bg-sky-500/[0.20] dark:hover:bg-sky-400/[0.21]',
+    cardActiveClass:
+      'bg-sky-500/[0.24] dark:bg-sky-400/[0.26] border border-sky-500/60 dark:border-sky-400/65 shadow-sm',
+  },
+  {
+    id: 'violet',
+    label: 'Violet',
+    swatchClass: 'bg-violet-500',
+    cardClass:
+      'bg-violet-500/[0.13] dark:bg-violet-400/[0.15] border border-violet-500/25 dark:border-violet-400/25 hover:bg-violet-500/[0.20] dark:hover:bg-violet-400/[0.22]',
+    cardActiveClass:
+      'bg-violet-500/[0.24] dark:bg-violet-400/[0.28] border border-violet-500/60 dark:border-violet-400/65 shadow-sm',
+  },
+  {
+    id: 'amber',
+    label: 'Ambre',
+    swatchClass: 'bg-amber-400',
+    cardClass:
+      'bg-amber-400/[0.18] dark:bg-amber-400/[0.15] border border-amber-500/30 dark:border-amber-400/25 hover:bg-amber-400/[0.26] dark:hover:bg-amber-400/[0.22]',
+    cardActiveClass:
+      'bg-amber-400/[0.30] dark:bg-amber-400/[0.27] border border-amber-500/65 dark:border-amber-400/65 shadow-sm',
+  },
+  {
+    id: 'orange',
+    label: 'Orange',
+    swatchClass: 'bg-orange-500',
+    cardClass:
+      'bg-orange-500/[0.13] dark:bg-orange-400/[0.15] border border-orange-500/25 dark:border-orange-400/25 hover:bg-orange-500/[0.20] dark:hover:bg-orange-400/[0.22]',
+    cardActiveClass:
+      'bg-orange-500/[0.24] dark:bg-orange-400/[0.27] border border-orange-500/60 dark:border-orange-400/65 shadow-sm',
+  },
+  {
+    id: 'rose',
+    label: 'Rose',
+    swatchClass: 'bg-rose-500',
+    cardClass:
+      'bg-rose-500/[0.13] dark:bg-rose-400/[0.15] border border-rose-500/25 dark:border-rose-400/25 hover:bg-rose-500/[0.20] dark:hover:bg-rose-400/[0.22]',
+    cardActiveClass:
+      'bg-rose-500/[0.24] dark:bg-rose-400/[0.27] border border-rose-500/60 dark:border-rose-400/65 shadow-sm',
+  },
+];
+
+export const FREE_NOTE_EMOJIS = [
+  '📝', '💡', '📌', '⭐', '🔥', '✅',
+  '📚', '🎯', '💭', '🛒', '💼', '💰',
+  '🎨', '🎵', '🍳', '✈️', '🏠', '❤️',
+  '🌙', '🌿', '⚡', '🎁', '🧠', '🔒',
+];
+
+export function getFreeNoteColorPreset(colorId?: string) {
+  return FREE_NOTE_COLORS.find((c) => c.id === colorId) || FREE_NOTE_COLORS[0];
+}
+
+export interface FreeNoteRecord {
+  id: string;
+  title: string;
+  content: string;
+  icon?: string;
+  color?: FreeNoteColorId;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface LunaState {
   notes: Record<string, NoteRecord>;
+  freeNotes: Record<string, FreeNoteRecord>;
   darkMode: boolean;
   templateName: string;
   template: string;
@@ -46,6 +141,7 @@ export interface LunaBackupPayload {
   backgroundDataUrl?: string;
   notifications?: NotificationSettings;
   notes: Record<string, NoteRecord>;
+  freeNotes?: Record<string, FreeNoteRecord>;
 }
 
 export const STORAGE_KEY = 'lunamd_v1_data';
@@ -454,6 +550,60 @@ function sanitizeNotesMap(rawNotes: unknown): Record<string, NoteRecord> {
   return cleanNotes;
 }
 
+export function createFreeNoteId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function slugifyFilename(title: string): string {
+  const cleaned = (title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
+  return cleaned || 'note';
+}
+
+export function getFreeNoteFilename(title: string): string {
+  return `${slugifyFilename(title)}.md`;
+}
+
+function sanitizeFreeNotesMap(rawFreeNotes: unknown): Record<string, FreeNoteRecord> {
+  const clean: Record<string, FreeNoteRecord> = {};
+  if (!rawFreeNotes || typeof rawFreeNotes !== 'object' || Array.isArray(rawFreeNotes)) {
+    return clean;
+  }
+  const validColors = new Set<string>(FREE_NOTE_COLORS.map((c) => c.id));
+  const nowIso = new Date().toISOString();
+  for (const [k, v] of Object.entries(rawFreeNotes as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const rec = v as Partial<FreeNoteRecord>;
+    const id = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : k;
+    const title = typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Nouvelle note';
+    const content = typeof rec.content === 'string' ? rec.content : '';
+    const icon = typeof rec.icon === 'string' && rec.icon.trim() ? rec.icon.trim().slice(0, 8) : undefined;
+    const color =
+      typeof rec.color === 'string' && validColors.has(rec.color) && rec.color !== 'default'
+        ? (rec.color as FreeNoteColorId)
+        : undefined;
+    const updatedAt = typeof rec.updatedAt === 'string' ? rec.updatedAt : nowIso;
+    const createdAt = typeof rec.createdAt === 'string' ? rec.createdAt : updatedAt;
+    clean[id] = {
+      id,
+      title,
+      content,
+      ...(icon ? { icon } : {}),
+      ...(color ? { color } : {}),
+      createdAt,
+      updatedAt,
+    };
+  }
+  return clean;
+}
+
 export function buildBackupJson(
   state: LunaState,
   backgroundDataUrl?: string
@@ -471,6 +621,7 @@ export function buildBackupJson(
     ...(backgroundDataUrl ? { backgroundDataUrl } : {}),
     notifications: sanitizeNotificationSettings(state.notifications),
     notes: sanitizeNotesMap(state.notes),
+    freeNotes: sanitizeFreeNotesMap(state.freeNotes),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -498,6 +649,7 @@ function sanitizeBackgroundMeta(raw: unknown): BackgroundMeta | undefined {
 
 export function parseBackupJson(rawText: string): {
   notes: Record<string, NoteRecord>;
+  freeNotes?: Record<string, FreeNoteRecord>;
   templateName?: string;
   template?: string;
   templateUpdatedAt?: string;
@@ -517,6 +669,10 @@ export function parseBackupJson(rawText: string): {
       return null;
     }
     const notes = sanitizeNotesMap(obj.notes);
+    const freeNotes =
+      obj.freeNotes && typeof obj.freeNotes === 'object' && !Array.isArray(obj.freeNotes)
+        ? sanitizeFreeNotesMap(obj.freeNotes)
+        : undefined;
     const backgroundMeta = sanitizeBackgroundMeta(obj.backgroundMeta);
     const notifications =
       obj.notifications && typeof obj.notifications === 'object'
@@ -524,6 +680,7 @@ export function parseBackupJson(rawText: string): {
         : undefined;
     return {
       notes,
+      ...(freeNotes !== undefined ? { freeNotes } : {}),
       ...(typeof obj.templateName === 'string' && obj.templateName.trim()
         ? { templateName: obj.templateName.trim() }
         : {}),
@@ -668,6 +825,7 @@ export function buildNotesZipBlob(
 ): {
   blob: Blob;
   count: number;
+  freeNotesCount: number;
   exportedAt: string;
 } {
   const exportedAt = new Date().toISOString();
@@ -710,7 +868,7 @@ export function buildNotesZipBlob(
     });
   }
 
-  // 5. Toutes les notes .md rangées par année (avec encadré anniversaire synchronisé)
+  // 5. Toutes les notes quotidiennes .md rangées par année (avec encadré anniversaire synchronisé)
   const birthdaysMap = parseBirthdays(state.birthdays || '');
   const sortedKeys = Object.keys(state.notes).sort((a, b) => a.localeCompare(b));
   for (const key of sortedKeys) {
@@ -727,7 +885,32 @@ export function buildNotesZipBlob(
     });
   }
 
-  return { blob: createZipBlob(entries), count: sortedKeys.length, exportedAt };
+  // 6. Prises de notes libres (.md) dans un dossier dédié
+  const freeNotesList = Object.values(state.freeNotes || {}).sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
+  const usedSlugs = new Set<string>();
+  for (const fn of freeNotesList) {
+    const base = slugifyFilename(fn.title);
+    let slug = base;
+    let suffix = 2;
+    while (usedSlugs.has(slug.toLowerCase())) {
+      slug = `${base}-${suffix++}`;
+    }
+    usedSlugs.add(slug.toLowerCase());
+    entries.push({
+      name: `prises-de-notes/${slug}.md`,
+      content: fn.content || '',
+      updatedAt: fn.updatedAt || exportedAt,
+    });
+  }
+
+  return {
+    blob: createZipBlob(entries),
+    count: sortedKeys.length,
+    freeNotesCount: freeNotesList.length,
+    exportedAt,
+  };
 }
 
 export function loadLunaState(): LunaState {
@@ -738,6 +921,7 @@ export function loadLunaState(): LunaState {
 
   const fallback: LunaState = {
     notes: {},
+    freeNotes: {},
     darkMode: prefersDark,
     templateName: DEFAULT_TEMPLATE_NAME,
     template: '',
@@ -756,6 +940,7 @@ export function loadLunaState(): LunaState {
     const backgroundMeta = sanitizeBackgroundMeta(obj.backgroundMeta);
     return {
       notes: sanitizeNotesMap(obj.notes),
+      freeNotes: sanitizeFreeNotesMap(obj.freeNotes),
       darkMode: typeof obj.darkMode === 'boolean' ? obj.darkMode : prefersDark,
       templateName:
         typeof obj.templateName === 'string' && obj.templateName.trim()
