@@ -8,6 +8,7 @@ import {
   BoxSelect,
   Check,
   CheckCircle2,
+  CornerDownLeft,
   Highlighter,
   Italic,
   List,
@@ -360,6 +361,16 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ saveLabel, onInser
             className={btnBase}
           >
             <Quote className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onInsert('\n\n<br>\n\n', '')}
+            title="Sauter une ligne"
+            aria-label="Sauter une ligne"
+            className={btnBase}
+          >
+            <CornerDownLeft className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
