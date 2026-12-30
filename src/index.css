@@ -217,6 +217,11 @@ body {
   to { opacity: 1; }
 }
 
+@keyframes lunaLoadingSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
+}
+
 .anim-fade-up {
   animation: lunaFadeUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -245,6 +250,10 @@ body {
   animation: lunaFadeIn 0.18s ease-out both;
 }
 
+.luna-loading-bar {
+  animation: lunaLoadingSlide 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ambient-orb,
   .anim-fade-up,
@@ -253,7 +262,8 @@ body {
   .anim-page-enter,
   .anim-panel-enter,
   .anim-modal-in,
-  .anim-fade-in {
+  .anim-fade-in,
+  .luna-loading-bar {
     animation: none;
   }
 }

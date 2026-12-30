@@ -73,6 +73,23 @@ import { SettingsModal, type BackupImportMode } from './components/SettingsModal
 import { SidebarCalendar } from './components/SidebarCalendar';
 import { SidebarFreeNotes } from './components/SidebarFreeNotes';
 import { SidebarTasks } from './components/SidebarTasks';
+import {
+  TransferLoadingOverlay,
+  type TransferOverlayState,
+} from './components/TransferLoadingOverlay';
+
+function waitNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => window.setTimeout(resolve, 16));
+  });
+}
+
+async function ensureMinDuration(startMs: number, minMs = 480): Promise<void> {
+  const remaining = minMs - (Date.now() - startMs);
+  if (remaining > 0) {
+    await new Promise((resolve) => window.setTimeout(resolve, remaining));
+  }
+}
 
 interface ToastItem {
   id: number;
@@ -141,6 +158,7 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = useState<'calendar' | 'tasks'>('calendar');
   const [saveLabel, setSaveLabel] = useState('Sauvegardé');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [transferOverlay, setTransferOverlay] = useState<TransferOverlayState | null>(null);
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
   const [pendingDeleteDate, setPendingDeleteDate] = useState<string | null>(null);
   const [notificationPermission, setNotificationPermission] = useState<
@@ -830,16 +848,26 @@ export default function App() {
       e.target.value = '';
       if (!file) return;
 
+      const startedAt = Date.now();
+      setTransferOverlay({
+        kind: 'import',
+        title: 'Importation JSON…',
+        subtitle: file.name,
+      });
+      await waitNextPaint();
+
       let parsed;
       try {
         const raw = await file.text();
         parsed = parseBackupJson(raw);
       } catch {
+        setTransferOverlay(null);
         showToast('Impossible de lire le fichier JSON');
         return;
       }
 
       if (!parsed) {
+        setTransferOverlay(null);
         showToast('Fichier JSON invalide');
         return;
       }
@@ -847,6 +875,11 @@ export default function App() {
       // Restore custom background if embedded in backup JSON
       let restoredBgMeta = parsed.backgroundMeta;
       if (parsed.backgroundDataUrl && parsed.backgroundMeta) {
+        setTransferOverlay({
+          kind: 'import',
+          title: 'Importation JSON…',
+          subtitle: 'Restauration du fond d’écran',
+        });
         const blob = dataUrlToBlob(parsed.backgroundDataUrl);
         if (blob) {
           await saveBackgroundBlob(
@@ -907,6 +940,8 @@ export default function App() {
         setEditorDoc('note');
         setActiveDate(nextActive);
         const freeCount = parsed.freeNotes ? Object.keys(parsed.freeNotes).length : 0;
+        await ensureMinDuration(startedAt);
+        setTransferOverlay(null);
         showToast(
           freeCount > 0
             ? `Sauvegarde restaurée (${appliedCount} note(s), ${freeCount} libre(s))`
@@ -1004,6 +1039,8 @@ export default function App() {
         };
       });
 
+      await ensureMinDuration(startedAt);
+      setTransferOverlay(null);
       showToast(
         appliedCount > 0
           ? `${appliedCount} note(s) importée(s) / mise(s) à jour`
@@ -1016,7 +1053,17 @@ export default function App() {
   // Import .md
   const handleImportMd = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (!files.length) return;
+
+    const startedAt = Date.now();
+    setTransferOverlay({
+      kind: 'import',
+      title: 'Importation des notes…',
+      subtitle: `${files.length} fichier${files.length > 1 ? 's' : ''} Markdown`,
+    });
+    await waitNextPaint();
+
     const updates: Record<string, NoteRecord> = {};
     const freeUpdates: Record<string, FreeNoteRecord> = {};
     const touched: string[] = [];
@@ -1025,66 +1072,72 @@ export default function App() {
     let importedTemplate: { name: string; content: string } | null = null;
     let importedBirthdays: string | null = null;
 
-    for (const file of files) {
-      const text = await file.text();
-      if (isTemplateFilename(file.name, stateRef.current.templateName)) {
-        importedTemplate = { name: file.name, content: text };
-        continue;
+    try {
+      for (const file of files) {
+        const text = await file.text();
+        if (isTemplateFilename(file.name, stateRef.current.templateName)) {
+          importedTemplate = { name: file.name, content: text };
+          continue;
+        }
+        if (isBirthdaysFilename(file.name)) {
+          importedBirthdays = text;
+          continue;
+        }
+        const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
+        if (match) {
+          const dateKey = match[1];
+          const existing = stateRef.current.notes[dateKey];
+          updates[dateKey] = {
+            ...existing,
+            content: text,
+            updatedAt: new Date().toISOString(),
+          };
+          touched.push(dateKey);
+        } else {
+          const title = file.name.replace(/\.(md|markdown|txt)$/i, '').trim() || 'Note importée';
+          const id = createFreeNoteId();
+          const now = new Date().toISOString();
+          freeUpdates[id] = { id, title, content: text, createdAt: now, updatedAt: now };
+          if (!firstFreeId) firstFreeId = id;
+          importedFreeCount++;
+        }
       }
-      if (isBirthdaysFilename(file.name)) {
-        importedBirthdays = text;
-        continue;
-      }
-      const match = file.name.match(/(\d{4}-\d{2}-\d{2})/);
-      if (match) {
-        const dateKey = match[1];
-        const existing = stateRef.current.notes[dateKey];
-        updates[dateKey] = {
-          ...existing,
-          content: text,
-          updatedAt: new Date().toISOString(),
-        };
-        touched.push(dateKey);
-      } else {
-        const title = file.name.replace(/\.(md|markdown|txt)$/i, '').trim() || 'Note importée';
-        const id = createFreeNoteId();
-        const now = new Date().toISOString();
-        freeUpdates[id] = { id, title, content: text, createdAt: now, updatedAt: now };
-        if (!firstFreeId) firstFreeId = id;
-        importedFreeCount++;
-      }
-    }
 
-    persistState((prev) => ({
-      ...prev,
-      notes: { ...prev.notes, ...updates },
-      ...(importedFreeCount > 0 ? { freeNotes: { ...prev.freeNotes, ...freeUpdates } } : {}),
-      ...(importedTemplate
-        ? {
-            templateName: importedTemplate.name,
-            template: importedTemplate.content,
-            templateUpdatedAt: new Date().toISOString(),
-          }
-        : {}),
-      ...(importedBirthdays !== null
-        ? {
-            birthdays: importedBirthdays,
-            birthdaysUpdatedAt: new Date().toISOString(),
-          }
-        : {}),
-    }));
-    if (firstFreeId && touched.length === 0 && !importedTemplate && importedBirthdays === null) {
-      setActiveFreeNoteId(firstFreeId);
-    }
-    e.target.value = '';
-    if (importedBirthdays !== null && !importedTemplate && touched.length === 0 && importedFreeCount === 0) {
-      showToast('Anniversaires importés');
-    } else if (importedTemplate && touched.length === 0 && importedFreeCount === 0) {
-      showToast(`Modèle « ${importedTemplate.name} » importé`);
-    } else if (importedFreeCount > 0 && touched.length === 0) {
-      showToast(`${importedFreeCount} note(s) libre(s) importée(s)`);
-    } else {
-      showToast(`${files.length} fichier(s) .md importé(s)`);
+      persistState((prev) => ({
+        ...prev,
+        notes: { ...prev.notes, ...updates },
+        ...(importedFreeCount > 0 ? { freeNotes: { ...prev.freeNotes, ...freeUpdates } } : {}),
+        ...(importedTemplate
+          ? {
+              templateName: importedTemplate.name,
+              template: importedTemplate.content,
+              templateUpdatedAt: new Date().toISOString(),
+            }
+          : {}),
+        ...(importedBirthdays !== null
+          ? {
+              birthdays: importedBirthdays,
+              birthdaysUpdatedAt: new Date().toISOString(),
+            }
+          : {}),
+      }));
+      if (firstFreeId && touched.length === 0 && !importedTemplate && importedBirthdays === null) {
+        setActiveFreeNoteId(firstFreeId);
+      }
+      await ensureMinDuration(startedAt);
+      setTransferOverlay(null);
+      if (importedBirthdays !== null && !importedTemplate && touched.length === 0 && importedFreeCount === 0) {
+        showToast('Anniversaires importés');
+      } else if (importedTemplate && touched.length === 0 && importedFreeCount === 0) {
+        showToast(`Modèle « ${importedTemplate.name} » importé`);
+      } else if (importedFreeCount > 0 && touched.length === 0) {
+        showToast(`${importedFreeCount} note(s) libre(s) importée(s)`);
+      } else {
+        showToast(`${files.length} fichier(s) .md importé(s)`);
+      }
+    } catch {
+      setTransferOverlay(null);
+      showToast('Erreur lors de l’importation .md');
     }
   };
 
@@ -1098,9 +1151,18 @@ export default function App() {
         showToast('Veuillez choisir une image ou un GIF');
         return;
       }
+      const startedAt = Date.now();
+      setTransferOverlay({
+        kind: 'background',
+        title: 'Importation du fond…',
+        subtitle: file.name,
+      });
+      await waitNextPaint();
+
       const updatedAt = new Date().toISOString();
       const saved = await saveBackgroundBlob(file, file.name, file.type, updatedAt);
       if (!saved) {
+        setTransferOverlay(null);
         showToast('Impossible d’enregistrer l’image');
         return;
       }
@@ -1115,6 +1177,8 @@ export default function App() {
           updatedAt,
         },
       }));
+      await ensureMinDuration(startedAt);
+      setTransferOverlay(null);
       showToast('Fond d’écran appliqué');
     },
     [applyBgObjectUrl, persistState, showToast]
@@ -1150,53 +1214,81 @@ export default function App() {
 
   // Export complet (.zip)
   const handleExportAllZip = useCallback(async () => {
-    let bgInput: ZipBackgroundInput | undefined;
-    const storedBg = await loadBackgroundBlob();
-    if (storedBg) {
-      const buf = await storedBg.blob.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let dataUrl: string | undefined;
-      if (storedBg.blob.size <= MAX_JSON_BG_BYTES) {
+    const startedAt = Date.now();
+    setTransferOverlay({
+      kind: 'export',
+      title: 'Export en cours…',
+      subtitle: 'Préparation de l’archive .zip',
+    });
+    await waitNextPaint();
+
+    try {
+      let bgInput: ZipBackgroundInput | undefined;
+      const storedBg = await loadBackgroundBlob();
+      if (storedBg) {
+        setTransferOverlay({
+          kind: 'export',
+          title: 'Export en cours…',
+          subtitle: 'Ajout du fond d’écran',
+        });
+        const buf = await storedBg.blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let dataUrl: string | undefined;
+        if (storedBg.blob.size <= MAX_JSON_BG_BYTES) {
+          try {
+            dataUrl = await blobToDataUrl(storedBg.blob);
+          } catch {
+            dataUrl = undefined;
+          }
+        }
+        bgInput = {
+          filename: stateRef.current.backgroundMeta?.filename || storedBg.filename,
+          bytes,
+          dataUrl,
+          updatedAt: storedBg.updatedAt,
+        };
+      }
+
+      setTransferOverlay({
+        kind: 'export',
+        title: 'Export en cours…',
+        subtitle: 'Compression des notes et sauvegardes',
+      });
+      await waitNextPaint();
+
+      const { blob, count, freeNotesCount, exportedAt } = buildNotesZipBlob(stateRef.current, bgInput);
+      persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
+      const filename = `lunamd-export-${getTodayKey()}.zip`;
+      const file = new File([blob], filename, { type: 'application/zip' });
+      const toastMsg =
+        freeNotesCount > 0
+          ? `Export complet (.zip) — ${count} note(s), ${freeNotesCount} libre(s)`
+          : `Export complet (.zip) — ${count} note(s)`;
+
+      await ensureMinDuration(startedAt);
+      setTransferOverlay(null);
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
-          dataUrl = await blobToDataUrl(storedBg.blob);
-        } catch {
-          dataUrl = undefined;
+          await navigator.share({ files: [file], title: filename });
+          showToast(toastMsg);
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
         }
       }
-      bgInput = {
-        filename: stateRef.current.backgroundMeta?.filename || storedBg.filename,
-        bytes,
-        dataUrl,
-        updatedAt: storedBg.updatedAt,
-      };
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(toastMsg);
+    } catch {
+      setTransferOverlay(null);
+      showToast('Erreur lors de la création de l’archive .zip');
     }
-
-    const { blob, count, freeNotesCount, exportedAt } = buildNotesZipBlob(stateRef.current, bgInput);
-    persistState((prev) => ({ ...prev, lastBackupAt: exportedAt }));
-    const filename = `lunamd-export-${getTodayKey()}.zip`;
-    const file = new File([blob], filename, { type: 'application/zip' });
-    const toastMsg =
-      freeNotesCount > 0
-        ? `Export complet (.zip) — ${count} note(s), ${freeNotesCount} libre(s)`
-        : `Export complet (.zip) — ${count} note(s)`;
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: filename });
-        showToast(toastMsg);
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-      }
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(toastMsg);
   }, [persistState, showToast]);
 
   // Template & Birthdays handlers
@@ -1950,6 +2042,9 @@ export default function App() {
           </div>
         );
       })()}
+
+      {/* Écran de chargement import / export */}
+      <TransferLoadingOverlay state={transferOverlay} />
 
       {/* Toasts glassmorphiques */}
       <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm">
