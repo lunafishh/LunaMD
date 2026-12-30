@@ -1,11 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold,
   BookOpen,
   Calendar,
   CalendarDays,
-  Check,
-  CheckCircle2,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -31,6 +28,7 @@ import {
   createFreeNoteId,
   defaultTemplate,
   enhanceBirthdayCallouts,
+  enhanceCalloutBlocks,
   extractTasksFromMarkdown,
   formatDateKey,
   formatShortFR,
@@ -69,6 +67,7 @@ import {
   loadBackgroundBlob,
   saveBackgroundBlob,
 } from './lib/backgroundStore';
+import { EditorToolbar } from './components/EditorToolbar';
 import { FreeNoteStylePicker } from './components/FreeNoteStylePicker';
 import { SettingsModal, type BackupImportMode } from './components/SettingsModal';
 import { SidebarCalendar } from './components/SidebarCalendar';
@@ -737,14 +736,20 @@ export default function App() {
     setSaveLabel('Sauvegardé');
   };
 
-  const insertSnippet = (before: string, after: string) => {
+  const insertSnippet = (before: string, after: string, fallbackText?: string) => {
     const editor = editorRef.current;
     if (!editor) return;
     const start = editor.selectionStart;
     const end = editor.selectionEnd;
     const selected = editor.value.slice(start, end);
-    editor.setRangeText(before + selected + after, start, end, 'end');
+    const hasSelection = selected.length > 0;
+    const inner = hasSelection ? selected : fallbackText || '';
+    const nextText = before + inner + after;
+    editor.setRangeText(nextText, start, end, 'end');
     editor.focus();
+    if (!hasSelection && fallbackText) {
+      editor.setSelectionRange(start + before.length, start + before.length + inner.length);
+    }
     handleEditorChange(editor.value);
   };
 
@@ -1323,6 +1328,7 @@ export default function App() {
     if (workspaceMode === 'journal' && editorDoc === 'note') {
       enhanceBirthdayCallouts(container);
     }
+    enhanceCalloutBlocks(container);
     highlightInlineTags(container, { hide: !showTagsInReadMode });
 
     let taskIdx = 0;
@@ -1852,59 +1858,7 @@ export default function App() {
 
         {/* Toolbar d'édition glassmorphique */}
         {isEditing && (workspaceMode === 'journal' || activeFreeNote) && (
-          <footer className="glass-toolbar safe-toolbar-pad flex items-center justify-between gap-1 overflow-x-auto">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => insertSnippet('# ', '')}
-                className="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-display font-extrabold active:scale-95 transition"
-              >
-                H1
-              </button>
-              <button
-                type="button"
-                onClick={() => insertSnippet('## ', '')}
-                className="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-display font-bold active:scale-95 transition"
-              >
-                H2
-              </button>
-              <button
-                type="button"
-                onClick={() => insertSnippet('**', '**')}
-                aria-label="Gras"
-                className="glass-chip-btn h-9 w-9 flex items-center justify-center rounded-lg active:scale-95 transition"
-              >
-                <Bold className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => insertSnippet('- [ ] ', '')}
-                aria-label="Tâche"
-                className="glass-chip-btn h-9 w-9 flex items-center justify-center rounded-lg active:scale-95 transition"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => insertSnippet('- ', '')}
-                aria-label="Liste"
-                className="glass-chip-btn h-9 w-9 flex items-center justify-center rounded-lg active:scale-95 transition"
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => insertSnippet('#', '')}
-                className="glass-chip-btn h-9 px-2.5 rounded-lg text-xs font-mono font-bold active:scale-95 transition"
-              >
-                #tag
-              </button>
-            </div>
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2 flex-shrink-0 whitespace-nowrap flex items-center gap-1">
-              <Check className="w-3 h-3 text-emerald-500" />
-              {saveLabel}
-            </span>
-          </footer>
+          <EditorToolbar saveLabel={saveLabel} onInsert={insertSnippet} />
         )}
       </main>
 

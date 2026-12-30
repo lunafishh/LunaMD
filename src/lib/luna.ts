@@ -1029,6 +1029,23 @@ export function toggleCheckboxInMarkdown(content: string, targetIndex: number): 
   });
 }
 
+const ALLOWED_FORMAT_CLASSES = new Set([
+  'hl-amber',
+  'hl-emerald',
+  'hl-sky',
+  'hl-violet',
+  'hl-rose',
+  'tc-emerald',
+  'tc-sky',
+  'tc-violet',
+  'tc-amber',
+  'tc-orange',
+  'tc-rose',
+  'align-left',
+  'align-center',
+  'align-right',
+]);
+
 export function sanitizeMarkdownHtml(rawHtml: string): string {
   const parser = new DOMParser();
   const doc = parser.parseFromString(rawHtml, 'text/html');
@@ -1040,8 +1057,14 @@ export function sanitizeMarkdownHtml(rawHtml: string): string {
     Array.from(el.attributes).forEach((attr) => {
       const name = attr.name.toLowerCase();
       const value = attr.value.trim().toLowerCase();
-      if (name.startsWith('on')) {
+      if (name.startsWith('on') || name === 'style') {
         el.removeAttribute(attr.name);
+      } else if (name === 'class') {
+        const kept = attr.value
+          .split(/\s+/)
+          .filter((cls) => ALLOWED_FORMAT_CLASSES.has(cls));
+        if (kept.length > 0) el.setAttribute('class', kept.join(' '));
+        else el.removeAttribute('class');
       } else if (
         (name === 'href' || name === 'src') &&
         (value.startsWith('javascript:') ||
@@ -1055,9 +1078,36 @@ export function sanitizeMarkdownHtml(rawHtml: string): string {
   return doc.body.innerHTML;
 }
 
+function preprocessMarkdownFormatting(body: string): string {
+  // Temporarily protect fenced code blocks and inline code
+  const placeholders: string[] = [];
+  const protect = (match: string) => {
+    const idx = placeholders.push(match) - 1;
+    return `\u0000CODE${idx}\u0000`;
+  };
+
+  let out = body
+    .replace(/```[\s\S]*?```/g, protect)
+    .replace(/`[^`\n]+`/g, protect);
+
+  // Support ==highlight== Markdown syntax
+  out = out.replace(/==([^=\n](?:[^=\n]*?[^=\n])?)==/g, '<mark class="hl-amber">$1</mark>');
+
+  // Ensure alignment <div> tags allow inner Markdown to parse nicely
+  out = out.replace(
+    /<div class="(align-(?:left|center|right))">([\s\S]*?)<\/div>/gi,
+    (_m, cls: string, inner: string) => `<div class="${cls}">\n\n${inner.trim()}\n\n</div>`
+  );
+
+  // Restore protected code spans/blocks
+  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_m, idxStr: string) => placeholders[Number(idxStr)] || '');
+  return out;
+}
+
 export function renderMarkdownSafe(body: string): string {
   try {
-    const raw = marked.parse(typeof body === 'string' ? body : '', {
+    const prepared = preprocessMarkdownFormatting(typeof body === 'string' ? body : '');
+    const raw = marked.parse(prepared, {
       gfm: true,
       breaks: true,
       async: false,
@@ -1071,6 +1121,65 @@ export function renderMarkdownSafe(body: string): string {
       .replace(/>/g, '&gt;')
       .replace(/\n/g, '<br>');
   }
+}
+
+const CALLOUT_META: Record<string, { label: string; icon: string; cls: string }> = {
+  box: { label: '', icon: '', cls: 'luna-callout-box' },
+  note: { label: 'Note', icon: 'ℹ️', cls: 'luna-callout-note' },
+  info: { label: 'Info', icon: 'ℹ️', cls: 'luna-callout-note' },
+  tip: { label: 'Astuce', icon: '💡', cls: 'luna-callout-tip' },
+  warn: { label: 'Important', icon: '⚠️', cls: 'luna-callout-warn' },
+  warning: { label: 'Attention', icon: '⚠️', cls: 'luna-callout-warn' },
+  love: { label: 'Coup de cœur', icon: '❤️', cls: 'luna-callout-love' },
+  star: { label: 'Favori', icon: '⭐', cls: 'luna-callout-star' },
+};
+
+export function enhanceCalloutBlocks(rootEl: HTMLElement): void {
+  rootEl.querySelectorAll('blockquote').forEach((bq) => {
+    const firstP = bq.querySelector('p');
+    if (!firstP) return;
+    const rawHtml = firstP.innerHTML.trim();
+    const match = rawHtml.match(/^\[!(box|note|info|tip|warn|warning|love|star)\](?:[ \t]*([^\n<]*))?(?:<br\s*\/?>\s*([\s\S]*))?$/i);
+    if (!match) return;
+
+    const typeKey = match[1].toLowerCase();
+    const meta = CALLOUT_META[typeKey] || CALLOUT_META.box;
+    const customTitle = (match[2] || '').trim();
+    const restOfFirstP = (match[3] || '').trim();
+
+    const card = document.createElement('div');
+    card.className = `luna-callout ${meta.cls}`;
+
+    const titleText = customTitle || meta.label;
+    if (titleText || meta.icon) {
+      const header = document.createElement('div');
+      header.className = 'luna-callout-title';
+      header.textContent = meta.icon ? `${meta.icon} ${titleText}`.trim() : titleText;
+      card.appendChild(header);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'luna-callout-body';
+
+    if (restOfFirstP) {
+      const p = document.createElement('p');
+      p.innerHTML = restOfFirstP;
+      body.appendChild(p);
+    }
+
+    let next = firstP.nextSibling;
+    while (next) {
+      const toMove = next;
+      next = next.nextSibling;
+      body.appendChild(toMove);
+    }
+
+    if (body.childNodes.length > 0) {
+      card.appendChild(body);
+    }
+
+    bq.replaceWith(card);
+  });
 }
 
 export function highlightInlineTags(rootEl: HTMLElement, options?: { hide?: boolean }): void {
